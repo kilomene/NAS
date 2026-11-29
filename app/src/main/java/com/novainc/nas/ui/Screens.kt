@@ -403,7 +403,7 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                     textAlign = TextAlign.Center)
                 Text(app.description.ifBlank { app.category }, color = NasColors.Secondary,
                     fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 2,
-                    modifier = Modifier.padding(horizontal = 12.dp, top = 2.dp))
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp))
                 Text(app.developer, color = NasColors.Blue, fontSize = 15.sp,
                     modifier = Modifier.padding(top = 2.dp))
                 Spacer(Modifier.height(12.dp))
@@ -621,7 +621,7 @@ private fun UpdatesScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenA
                     Text("Every NAS app on this phone is at the latest verified version.",
                         color = NasColors.Secondary, fontSize = 14.5.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 30.dp, top = 5.dp))
+                        modifier = Modifier.padding(start = 30.dp, end = 30.dp, top = 5.dp))
                     if (state.settings.lastCheckedAt > 0) {
                         Text("Last checked ${SimpleDateFormat("HH:mm", Locale.US).format(Date(state.settings.lastCheckedAt))}",
                             color = NasColors.Secondary, fontSize = 12.5.sp,
