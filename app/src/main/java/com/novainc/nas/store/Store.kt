@@ -15,7 +15,7 @@ import android.security.keystore.KeyProperties
 
 /** On-device persistence (spec §16). JSON files in the app's private dir,
  *  every write atomic (tmp + rename), every read tolerant of a missing or
- *  torn file (returns defaults — a torn state file must never crash the
+ *  torn file (returns defaults, a torn state file must never crash the
  *  store; the update ENGINE's trust data is re-verified from source). */
 class Store(context: Context) {
     private val dir = File(context.filesDir, "nas").apply { mkdirs() }
