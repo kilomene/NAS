@@ -14,7 +14,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
-import com.novainc.nas.data.Store
+import com.novainc.nas.store.Store
 import com.novainc.nas.theme.NasTheme
 import com.novainc.nas.ui.NasApp
 import com.novainc.nas.ui.NasViewModel
