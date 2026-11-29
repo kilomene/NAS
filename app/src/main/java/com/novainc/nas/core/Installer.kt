@@ -19,7 +19,7 @@ object Installer {
         if (Build.VERSION.SDK_INT < 31) return false
         if (!managedByNas) return false
         // The OS additionally requires NAS to be the installer of record;
-        // PackageInstaller enforces it — if the session cannot go silent,
+        // PackageInstaller enforces it, if the session cannot go silent,
         // it falls back to a user prompt rather than failing.
         return true
     }
@@ -62,7 +62,7 @@ object Installer {
         PackageInstaller.STATUS_SUCCESS -> "Installed"
         PackageInstaller.STATUS_FAILURE_ABORTED -> "Installation cancelled"
         PackageInstaller.STATUS_FAILURE_BLOCKED -> "Installation blocked by the system"
-        PackageInstaller.STATUS_FAILURE_CONFLICT -> "Installation conflict — the new build clashes with the installed app"
+        PackageInstaller.STATUS_FAILURE_CONFLICT -> "Installation conflict, the new build clashes with the installed app"
         PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This build is not compatible with this phone"
         PackageInstaller.STATUS_FAILURE_INVALID -> "The downloaded file is not a valid app package"
         PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage space"
