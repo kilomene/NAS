@@ -122,7 +122,7 @@ object RegistryParser {
     }
 }
 
-/** Canonical JSON for signature verification — MUST match the Publisher's
+/** Canonical JSON for signature verification, MUST match the Publisher's
  *  reference implementation (nas_registry.py): object keys sorted at every
  *  level, compact separators, the "signature" field excluded. */
 object CanonicalJson {
@@ -190,7 +190,7 @@ object CanonicalJson {
 
 object RegistryVerifier {
     /** Verify the Ed25519 signature over the canonical registry body.
-     *  Returns false on ANY problem — malformed, wrong alg, bad signature. */
+     *  Returns false on ANY problem, malformed, wrong alg, bad signature. */
     fun verify(registryJson: String, publicKeyB64: String): Boolean {
         return try {
             if (publicKeyB64.isBlank()) return false
