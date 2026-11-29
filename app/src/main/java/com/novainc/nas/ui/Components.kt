@@ -205,7 +205,7 @@ fun AppRow(
     }
 }
 
-/** Short, human row subtitles — the way the App Store writes them.
+/** Short, human row subtitles, the way the App Store writes them.
  *  Management state lives on the app page, not shouted in every row. */
 fun statusLine(view: AppStateView): String {
     val latest = view.app.latest
@@ -321,7 +321,7 @@ fun IosSearchField(value: String, onChange: (String) -> Unit, placeholder: Strin
     }
 }
 
-/** Big green check in a circle — the "You're up to date" hero. */
+/** Big green check in a circle, the "You're up to date" hero. */
 @Composable
 fun CheckCircle(sizeDp: Int = 66) {
     Canvas(Modifier.size(sizeDp.dp)) {
