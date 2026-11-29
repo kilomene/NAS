@@ -76,7 +76,7 @@ class InstallResultReceiver : BroadcastReceiver() {
         val pkg = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
             ?: intent.getStringExtra("packageName")
         val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-        val store = com.novainc.nas.data.Store(context)
+        val store = com.novainc.nas.store.Store(context)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 // Hand the system's confirmation activity to the user.
