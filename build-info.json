@@ -1,11 +1,11 @@
 {
   "app": "NAS",
   "packageName": "com.novainc.nas",
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "buildType": "debug",
-  "apkFile": "NAS-1.1.apk",
-  "sha256": "76e381abdc5c86910e662dbdb77e3949a59a981f4973a18103bb6881bb13c60c",
-  "signerCertSha256": "0ccb88b58f479af3aff46b7b51a20c6dc54b933fab9feb7008b23df5c9196eae",
-  "sourceCommit": "cc23d1bc79a30bf01b3bfed6f3ff277b9a374f21"
+  "sha256": "426c9ff22e577de2e74c19b194cf101bfb863c30fabeb5421c020814a186f853",
+  "sizeBytes": 14629692,
+  "sourceCommit": "5ecb68220680f33137b3fa0126d0ee80734fdb41",
+  "builtAt": "2026-11-29T09:38:56Z"
 }
