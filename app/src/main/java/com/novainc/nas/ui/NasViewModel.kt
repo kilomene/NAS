@@ -10,9 +10,9 @@ import com.novainc.nas.core.ApkInfo
 import com.novainc.nas.core.AppStateView
 import com.novainc.nas.core.Background
 import com.novainc.nas.core.Updater
-import com.novainc.nas.data.Registry
-import com.novainc.nas.data.RegistryClient
-import com.novainc.nas.data.Store
+import com.novainc.nas.store.Registry
+import com.novainc.nas.store.RegistryClient
+import com.novainc.nas.store.Store
 import com.novainc.nas.featurehost.SpecFloor
 import com.novainc.nas.featurehost.StorefrontSpec
 import kotlinx.coroutines.flow.MutableStateFlow
