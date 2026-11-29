@@ -163,6 +163,24 @@ class Store(context: Context) {
     fun hasAgeIdentity(): Boolean =
         File(dir, "age-identity.enc").exists()
 
+    /** Provisions the build-time baked identity (BuildConfig
+     *  .NAS_AGE_IDENTITY, from the NAS_AGE_IDENTITY GitHub secret) into
+     *  Keystore-wrapped storage on first run. Owner's order 2026-11-28:
+     *  the key arrives with the app; there is no paste step. A manually
+     *  saved identity, if one ever exists, is never overwritten. */
+    fun provisionBakedIdentity() {
+        if (hasAgeIdentity()) return
+        val baked = com.novainc.nas.BuildConfig.NAS_AGE_IDENTITY.trim()
+        if (baked.isEmpty()) return
+        try {
+            com.novainc.nas.core.AgeDecrypt.decodeIdentity(baked)
+            saveAgeIdentity(baked)
+        } catch (e: Exception) {
+            // A malformed baked value must never crash startup; encrypted
+            // entries simply stay fail-closed until a valid key exists.
+        }
+    }
+
     private fun keystoreKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getEntry("nas-age-key", null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
