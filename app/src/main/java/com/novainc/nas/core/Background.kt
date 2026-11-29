@@ -88,7 +88,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Background.schedulePeriodic(context)
             Background.scheduleImmediateCheck(context)
-            Store(context).log("info", null, "Boot completed — update checks re-registered")
+            Store(context).log("info", null, "Boot completed, update checks re-registered")
         }
     }
 }
