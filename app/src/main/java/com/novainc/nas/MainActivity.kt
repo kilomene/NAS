@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
         vm.refreshViews()
     }
 
-    /** Opens the system grant screen for "install unknown apps" — the one
+    /** Opens the system grant screen for "install unknown apps", the one
      *  grant Android reserves to the user (spec §5.4). */
     fun openInstallGrant() {
         startActivity(
