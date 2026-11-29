@@ -11,7 +11,7 @@ import org.bouncycastle.crypto.params.X25519PublicKeyParameters
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 
-/** age v1 decryption (X25519 recipient stanza) — the format AGT's builds
+/** age v1 decryption (X25519 recipient stanza), the format AGT's builds
  *  are published in (spec §12). Supports the standard file format:
  *    age-encryption.org/v1
  *    -> X25519 <ephemeral share b64>
@@ -21,7 +21,7 @@ import java.util.Base64
  *                          uses ChaCha20-Poly1305 whose tag must verify)
  *    <payload: ChaCha20-Poly1305 in 64 KiB chunks>
  *  Bech32 decoding of AGE-SECRET-KEY-1... identities is implemented here
- *  (no external bech32 dependency). Any failure throws — callers treat a
+ *  (no external bech32 dependency). Any failure throws, callers treat a
  *  decryption failure as a hard stop, never a fallback. */
 object AgeDecrypt {
 
