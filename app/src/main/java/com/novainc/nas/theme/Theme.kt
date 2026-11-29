@@ -17,7 +17,8 @@ object NasColors {
     val PillGrey = Color(0xFFF0F0F5)
     val TextDark = Color(0xFF1D1D1F)
     val Secondary = Color(0xFF86868B)
-    val Green = Color(0xFF30D158)
+    val Green = Color(0xFF34C759)
+    val GreenDark = Color(0xFF30D158)
     val Red = Color(0xFFFF3B30)
     val Gold = Color(0xFFD4AF37)
     val CardDark = Color(0xFF1C1C1E)
@@ -29,13 +30,14 @@ object NasColors {
 private val LightScheme = lightColorScheme(
     primary = NasColors.Blue,
     onPrimary = Color.White,
-    background = Color.White,
+    // iOS grouped layout: soft grey page, white cards on top of it.
+    background = Color(0xFFF2F2F7),
     onBackground = NasColors.TextDark,
     surface = Color.White,
     onSurface = NasColors.TextDark,
-    surfaceVariant = NasColors.PillGrey,
+    surfaceVariant = Color(0xFFECECF1),
     onSurfaceVariant = NasColors.Secondary,
-    outline = NasColors.HairlineLight,
+    outline = Color(0xFFC6C6C8),
     error = NasColors.Red,
 )
 
