@@ -25,7 +25,22 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Materialize google-services.json (from secret, never committed)
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          set -euo pipefail
+          echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json
+          grep -q '"project_id": "agentlink-84609"' app/google-services.json
+          grep -q '"package_name": "com.novainc.nas"' app/google-services.json
+          echo "google-services.json OK"
+
       - name: Run unit tests and build the debug APK
+        env:
+          # Baked into the app at build time: the AGT decryption identity
+          # (owner's order — no manual paste step) and the registry key.
+          NAS_AGE_IDENTITY: ${{ secrets.NAS_AGE_IDENTITY }}
+          NAS_REGISTRY_PUBKEY_B64: ${{ secrets.NAS_REGISTRY_PUBKEY_B64 }}
         run: gradle :app:testDebugUnitTest :app:assembleDebug --console=plain
 
       - name: Emit build-info.json
@@ -38,8 +53,8 @@ jobs:
           {
             "app": "NAS",
             "packageName": "com.novainc.nas",
-            "versionCode": 1,
-            "versionName": "1.0",
+            "versionCode": 2,
+            "versionName": "1.1",
             "buildType": "debug",
             "sha256": "$SHA",
             "sizeBytes": $SIZE,
