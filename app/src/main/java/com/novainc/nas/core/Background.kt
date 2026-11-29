@@ -10,8 +10,8 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import com.novainc.nas.data.RegistryClient
-import com.novainc.nas.data.Store
+import com.novainc.nas.store.RegistryClient
+import com.novainc.nas.store.Store
 import java.util.concurrent.TimeUnit
 
 /** Background update checks (spec §18): WorkManager periodic (~6h) as the
