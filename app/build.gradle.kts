@@ -18,14 +18,19 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Registry signing public key (Ed25519, base64 raw) — pinned trust
         // root for the catalogue. The private key never ships.
-        buildConfigField("String", "REGISTRY_PUBKEY_B64", "\"${System.getenv("NAS_REGISTRY_PUBKEY_B64")?.takeIf { it.isNotBlank() } ?: "kcdjiarjX2+GIC96KXAkLFdaepYELJUjxegXOOH7InM="}\"")
-        // The AGT decryption identity, baked in at build time from the
-        // NAS_AGE_IDENTITY GitHub secret (owner's order 2026-11-28: no
-        // manual paste step, ever). Empty in local dev builds.
-        buildConfigField("String", "NAS_AGE_IDENTITY", "\"${System.getenv("NAS_AGE_IDENTITY")?.takeIf { it.isNotBlank() } ?: ""}\"")
-        buildConfigField("String", "REGISTRY_URL", "\"https://nas.novamail.store/registry.json\"")
-        buildConfigField("String", "REGISTRY_MIRROR_URL", "\"https://raw.githubusercontent.com/kilomene/nas-registry/main/registry.json\"")
-        buildConfigField("String", "SPEC_URL", "\"https://nas.novamail.store/spec.json\"")
+        // Owner's standing rule (2026-11-28): every value the app needs
+        // comes from a GitHub secret at build time. Nothing is baked into
+        // the source and nothing is typed into the app by hand. CI fills
+        // these from the repo secrets; a missing value stops the build
+        // instead of silently baking a default in.
+        fun requiredEnv(name: String): String =
+            System.getenv(name)?.takeIf { it.isNotBlank() }
+                ?: throw GradleException("$name is not set. NAS builds take every value from the repo GitHub secrets.")
+        buildConfigField("String", "REGISTRY_PUBKEY_B64", "\"${requiredEnv("NAS_REGISTRY_PUBKEY_B64")}\"")
+        buildConfigField("String", "NAS_AGE_IDENTITY", "\"${requiredEnv("NAS_AGE_IDENTITY")}\"")
+        buildConfigField("String", "REGISTRY_URL", "\"${requiredEnv("NAS_REGISTRY_URL")}\"")
+        buildConfigField("String", "REGISTRY_MIRROR_URL", "\"${requiredEnv("NAS_REGISTRY_MIRROR_URL")}\"")
+        buildConfigField("String", "SPEC_URL", "\"${requiredEnv("NAS_SPEC_URL")}\"")
     }
 
     // Signing: CI/local builds may point NAS_KEYSTORE_FILE /
