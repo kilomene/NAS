@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services")
 }
 
 android {
@@ -12,12 +13,16 @@ android {
         applicationId = "com.novainc.nas"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Registry signing public key (Ed25519, base64 raw) — pinned trust
         // root for the catalogue. The private key never ships.
-        buildConfigField("String", "REGISTRY_PUBKEY_B64", "\"${System.getenv("NAS_REGISTRY_PUBKEY_B64") ?: "kcdjiarjX2+GIC96KXAkLFdaepYELJUjxegXOOH7InM="}\"")
+        buildConfigField("String", "REGISTRY_PUBKEY_B64", "\"${System.getenv("NAS_REGISTRY_PUBKEY_B64")?.takeIf { it.isNotBlank() } ?: "kcdjiarjX2+GIC96KXAkLFdaepYELJUjxegXOOH7InM="}\"")
+        // The AGT decryption identity, baked in at build time from the
+        // NAS_AGE_IDENTITY GitHub secret (owner's order 2026-11-28: no
+        // manual paste step, ever). Empty in local dev builds.
+        buildConfigField("String", "NAS_AGE_IDENTITY", "\"${System.getenv("NAS_AGE_IDENTITY")?.takeIf { it.isNotBlank() } ?: ""}\"")
         buildConfigField("String", "REGISTRY_URL", "\"https://nas.novamail.store/registry.json\"")
         buildConfigField("String", "REGISTRY_MIRROR_URL", "\"https://raw.githubusercontent.com/kilomene/nas-registry/main/registry.json\"")
         buildConfigField("String", "SPEC_URL", "\"https://nas.novamail.store/spec.json\"")
@@ -79,6 +84,12 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
+
+    // Firebase Cloud Messaging: realtime publish pushes (owner's order
+    // 2026-11-28). google-services.json is materialized by CI from the
+    // GOOGLE_SERVICES_JSON_B64 repo secret; project agentlink-84609.
+    implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
+    implementation("com.google.firebase:firebase-messaging")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.10.1")
     // Ed25519 (registry signatures) + X25519/ChaCha20-Poly1305/HKDF (age).
