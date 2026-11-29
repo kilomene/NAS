@@ -1,6 +1,6 @@
 package com.novainc.nas.core
 
-import com.novainc.nas.data.RegistryApp
+import com.novainc.nas.store.RegistryApp
 
 /** Per-app status model (spec §10.1). Pure logic — unit tested. */
 enum class AppStatus {
