@@ -55,6 +55,7 @@ import coil.compose.AsyncImage
 import com.novainc.nas.core.AppStateView
 import com.novainc.nas.core.AppStatus
 import com.novainc.nas.core.StatusEngine
+import com.novainc.nas.featurehost.StorefrontSpec
 import com.novainc.nas.theme.NasColors
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -120,6 +121,7 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
                             downloading = state.downloads.containsKey(view.app.packageName),
                             progress = state.downloads[view.app.packageName],
                             vm = vm,
+                            spec = state.spec,
                             onBack = { selectedPackage = null },
                         )
                     }
@@ -147,7 +149,7 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
                             .background(Color(0xFFFFF4E5))
                             .padding(13.dp),
                     ) {
-                        Text("$err — showing the catalogue from the last check.",
+                        Text("$err, showing the catalogue from the last check.",
                             color = Color(0xFF7A4A00), fontSize = 13.5.sp)
                     }
                 }
@@ -273,7 +275,9 @@ private fun TodayScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp
         if (state.views.isEmpty()) {
             item { EmptyCard("No apps in the catalogue yet. When a build is published, it appears here.") }
         }
-        items(state.spec.todayCards, key = { it.id }) { card ->
+        for (section in state.spec.todaySectionOrder) {
+        when (section) {
+        "cards" -> items(state.spec.todayCards, key = { it.id }) { card ->
             val view = card.packageName?.let { pkg -> state.views.firstOrNull { it.app.packageName == pkg } }
             val (c1, c2) = card.gradient.getOrNull(0)?.let { hex ->
                 runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color.DarkGray) to
@@ -317,7 +321,7 @@ private fun TodayScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp
                 }
             }
         }
-        if (pending.isNotEmpty()) {
+        "updates" -> if (pending.isNotEmpty()) {
             item {
                 IosGroup {
                     Row(
@@ -347,10 +351,14 @@ private fun TodayScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp
                 Spacer(Modifier.height(6.dp))
             }
         }
-        item {
-            Text("Every app here is built by Nova Inc and delivered from GitHub. If it is in NAS, it is signed by Nova and verified before it installs.",
-                color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
-                modifier = Modifier.padding(top = 8.dp, bottom = 26.dp))
+        "footer" -> if (state.spec.todayFooter.isNotBlank()) {
+            item {
+                Text(state.spec.todayFooter,
+                    color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 26.dp))
+            }
+        }
+        }
         }
     }
 }
@@ -361,13 +369,17 @@ private fun AppsScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp:
     val listState = rememberLazyListState()
     val installed = state.views.filter { it.installedVersionCode != null }
     val byCategory = state.views.groupBy { it.app.category }
+    val orderedCategories = byCategory.entries.sortedBy { (category, _) ->
+        val idx = state.spec.categoryOrder.indexOf(category)
+        if (idx < 0) Int.MAX_VALUE else idx
+    }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState) {
-        item { LargeTitle("Apps", onAvatar = onOpenSettings) }
+        item { LargeTitle(state.spec.appsSectionTitle, onAvatar = onOpenSettings) }
         if (state.views.isEmpty()) {
             item { EmptyCard("The catalogue is empty right now.") }
         }
         if (installed.isNotEmpty()) {
-            item { SectionHeader("My Apps") }
+            item { SectionHeader(state.spec.appsMyAppsTitle) }
             item {
                 IosGroup {
                     installed.forEachIndexed { i, view ->
@@ -378,7 +390,7 @@ private fun AppsScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp:
                 }
             }
         }
-        for ((category, views) in byCategory) {
+        for ((category, views) in orderedCategories) {
             item { GroupLabel(category) }
             item {
                 IosGroup {
@@ -396,7 +408,7 @@ private fun AppsScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp:
 
 // ---------------------------------------------------------------- App page
 @Composable
-private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Float?, vm: NasViewModel, onBack: () -> Unit) {
+private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Float?, vm: NasViewModel, spec: StorefrontSpec, onBack: () -> Unit) {
     val app = view.app
     val latest = app.latest
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -461,7 +473,9 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                 }
             }
         }
-        item {
+        for (section in spec.appPageSections) {
+        when (section) {
+        "whatsNew" -> item {
             // App Store form (Amendment B): the What's New header itself
             // carries the chevron and opens the Version History page.
             val hasHistory = app.history.isNotEmpty()
@@ -471,7 +485,7 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                     .padding(top = 20.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("What's New", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(spec.whatsNewTitle, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 if (hasHistory) {
                     Text(" ›", fontSize = 22.sp, fontWeight = FontWeight.Bold,
                         color = NasColors.Secondary)
@@ -484,9 +498,9 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
             Text(latest.changelog.ifBlank { "No notes for this version." },
                 fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 5.dp))
         }
-        if (app.screenshotUrls.isNotEmpty()) {
+        "preview" -> if (app.screenshotUrls.isNotEmpty()) {
             item {
-                SectionHeader("Preview")
+                SectionHeader(spec.previewTitle)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(app.screenshotUrls.size) { i ->
                         AsyncImage(
@@ -504,13 +518,13 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                 }
             }
         }
-        if (app.description.isNotBlank()) {
+        "about" -> if (app.description.isNotBlank()) {
             item {
-                SectionHeader("About")
+                SectionHeader(spec.aboutTitle)
                 Text(app.description, fontSize = 15.sp, lineHeight = 21.sp)
             }
         }
-        item {
+        "information" -> item {
             SectionHeader("Information")
             IosGroup {
                 InfoRow("Seller", app.developer)
@@ -526,7 +540,7 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                 InfoRow("Channel", app.channel.replaceFirstChar { it.uppercase() })
             }
         }
-        item {
+        "updateTrack" -> item {
             GroupLabel("Update track")
             IosGroup {
                 Column(Modifier.padding(16.dp)) {
@@ -540,6 +554,8 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                         modifier = Modifier.padding(top = 10.dp))
                 }
             }
+        }
+        }
         }
         item { Spacer(Modifier.height(30.dp)) }
         val openShot = shotViewer
@@ -705,7 +721,7 @@ private fun InfoRow(label: String, value: String, valueColor: Color? = null) {
 
 private fun shortDate(iso: String): String {
     val raw = iso.take(10)
-    if (raw.length < 10) return "—"
+    if (raw.length < 10) return "Unknown"
     return try {
         val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(raw)!!
         SimpleDateFormat("MMM d", Locale.US).format(parsed)
@@ -803,7 +819,7 @@ private fun UpdatesScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenA
             }
         }
         item {
-            Text("Automatic updates are ${if (state.settings.autoUpdateGlobal) "on" else "off"}. NAS checks in the background and the moment a new build is published — silent updates apply only to apps NAS manages, and every one is logged.",
+            Text("Automatic updates are ${if (state.settings.autoUpdateGlobal) "on" else "off"}. NAS checks in the background and the moment a new build is published, silent updates apply only to apps NAS manages, and every one is logged.",
                 color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 16.dp, bottom = 26.dp))
         }
@@ -842,7 +858,7 @@ private fun SearchScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenAp
             }
         }
         item {
-            Text("Search is instant and offline — it searches the catalogue already on your phone.",
+            Text("Search is instant and offline, it searches the catalogue already on your phone.",
                 color = NasColors.Secondary, fontSize = 13.sp,
                 modifier = Modifier.padding(top = 14.dp, bottom = 26.dp))
         }
@@ -886,7 +902,7 @@ private fun SettingsScreen(vm: NasViewModel, onBack: () -> Unit, onShowLog: () -
                         selectedIndex = when (settings.theme) { "light" -> 0; "dark" -> 2; else -> 1 },
                         onSelect = { vm.setTheme(listOf("light", "system", "dark")[it]) },
                     )
-                    Text("System follows your phone — light by day, dark by night, switching by itself.",
+                    Text("System follows your phone, light by day, dark by night, switching by itself.",
                         color = NasColors.Secondary, fontSize = 12.5.sp, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 10.dp))
                 }
@@ -949,7 +965,7 @@ private fun SettingsScreen(vm: NasViewModel, onBack: () -> Unit, onShowLog: () -
             }
         }
         item {
-            Text("NAS is a private store for Nova Inc apps. No account, no analytics — nothing about this phone leaves it. Encrypted builds decrypt on this device with the key baked into NAS at build time; it never leaves the phone.",
+            Text("NAS is a private store for Nova Inc apps. No account, no analytics, nothing about this phone leaves it. Encrypted builds decrypt on this device with the key baked into NAS at build time; it never leaves the phone.",
                 color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
                 modifier = Modifier.padding(top = 16.dp, bottom = 30.dp))
         }
