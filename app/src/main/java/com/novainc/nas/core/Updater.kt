@@ -3,9 +3,9 @@ package com.novainc.nas.core
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.novainc.nas.data.Registry
-import com.novainc.nas.data.RegistryApp
-import com.novainc.nas.data.Store
+import com.novainc.nas.store.Registry
+import com.novainc.nas.store.RegistryApp
+import com.novainc.nas.store.Store
 import java.io.File
 
 /** The update orchestrator (spec §10): check → compare → (auto) download →
