@@ -20,14 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -37,7 +32,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,13 +41,13 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.novainc.nas.core.AppStateView
 import com.novainc.nas.core.AppStatus
 import com.novainc.nas.core.StatusEngine
 import com.novainc.nas.theme.NasColors
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -81,14 +75,13 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
     val pending = StatusEngine.pendingUpdateCount(state.views)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             NasTabBar(
                 current = tab,
                 pendingUpdates = pending,
                 onSelect = { picked ->
                     if (picked == tab) {
-                        // Re-tap: scroll-to-top is handled per screen via
-                        // list states keyed below; a re-check always runs.
                         vm.checkNow()
                     } else {
                         tab = picked
@@ -126,24 +119,25 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
                 else -> when (tab) {
                     NasTab.TODAY -> TodayScreen(state, vm,
                         onOpenApp = { selectedPackage = it },
-                        onGoUpdates = { tab = NasTab.UPDATES })
+                        onGoUpdates = { tab = NasTab.UPDATES },
+                        onOpenSettings = { showSettings = true })
                     NasTab.APPS -> AppsScreen(state, vm,
                         onOpenApp = { selectedPackage = it },
                         onOpenSettings = { showSettings = true })
                     NasTab.UPDATES -> UpdatesScreen(state, vm,
-                        onOpenApp = { selectedPackage = it })
+                        onOpenApp = { selectedPackage = it },
+                        onOpenSettings = { showSettings = true })
                     NasTab.SEARCH -> SearchScreen(state, vm,
                         onOpenApp = { selectedPackage = it })
                 }
             }
             state.error?.let { err ->
                 if (state.registry != null) {
-                    // Offline-with-cache banner (kit state: offline).
                     Box(
-                        Modifier.fillMaxWidth().padding(12.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                        Modifier.fillMaxWidth().padding(16.dp)
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xFFFFF4E5))
-                            .padding(12.dp),
+                            .padding(13.dp),
                     ) {
                         Text("$err — showing the catalogue from the last check.",
                             color = Color(0xFF7A4A00), fontSize = 13.5.sp)
@@ -156,12 +150,11 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
 
 @Composable
 private fun NasTabBar(current: NasTab, pendingUpdates: Int, onSelect: (NasTab) -> Unit) {
-    Column {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+        Box(Modifier.fillMaxWidth().height(0.6.dp)
+            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
         Row(
-            Modifier.fillMaxWidth()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(top = 8.dp, bottom = 18.dp),
+            Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 16.dp),
         ) {
             for (t in NasTab.entries) {
                 val selected = t == current
@@ -183,7 +176,7 @@ private fun NasTabBar(current: NasTab, pendingUpdates: Int, onSelect: (NasTab) -
                         TabIcon(t.icon, selected, color)
                         if (t == NasTab.UPDATES && pendingUpdates > 0) {
                             Box(
-                                Modifier.size(17.dp).offsetBadge()
+                                Modifier.padding(start = 14.dp).size(17.dp)
                                     .background(NasColors.Red, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -192,6 +185,7 @@ private fun NasTabBar(current: NasTab, pendingUpdates: Int, onSelect: (NasTab) -
                             }
                         }
                     }
+                    Spacer(Modifier.height(3.dp))
                     Text(t.label, color = color, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -199,37 +193,51 @@ private fun NasTabBar(current: NasTab, pendingUpdates: Int, onSelect: (NasTab) -
     }
 }
 
-private fun Modifier.offsetBadge(): Modifier = this.padding(start = 14.dp)
-
-/** iOS large-title header with the owner avatar (kit). */
+/** iOS large-title header: eyebrow line, 34sp title, owner avatar. */
 @Composable
 private fun LargeTitle(title: String, subtitle: String? = null, onAvatar: (() -> Unit)? = null) {
-    Column(Modifier.padding(top = 10.dp)) {
+    Column(Modifier.padding(top = 12.dp)) {
         if (subtitle != null) {
-            Text(subtitle.uppercase(), color = NasColors.Secondary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle.uppercase(), color = NasColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.size(34.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(Color(0xFF3A3A3C), Color(0xFF1C1C1E))))
-                    .clickable(enabled = onAvatar != null) { onAvatar?.invoke() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Z", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+            Text(title, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+            if (onAvatar != null) {
+                Box(
+                    Modifier.size(36.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(Color(0xFF48484A), Color(0xFF1C1C1E))))
+                        .clickable { onAvatar() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Z", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
     }
+}
+
+/** Major section header (22sp bold), App Store style. */
+@Composable
+private fun SectionHeader(text: String) {
+    Text(text, fontSize = 22.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+}
+
+/** Small grey label above a grouped card. */
+@Composable
+private fun GroupLabel(text: String) {
+    Text(text, color = NasColors.Secondary, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+        modifier = Modifier.padding(start = 18.dp, top = 18.dp, bottom = 6.dp))
 }
 
 @Composable
 private fun LoadingSkeleton() {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Box(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+        Box(Modifier.fillMaxWidth().height(36.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.surface))
         Spacer(Modifier.height(16.dp))
         repeat(3) {
-            Box(Modifier.fillMaxWidth().height(120.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+            Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surface))
             Spacer(Modifier.height(14.dp))
         }
         Text("Loading your store…", color = NasColors.Secondary)
@@ -237,23 +245,25 @@ private fun LoadingSkeleton() {
 }
 
 @Composable
-private fun EmptyState(text: String) {
-    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = NasColors.Secondary, fontSize = 15.sp)
+private fun EmptyCard(text: String) {
+    IosGroup {
+        Text(text, color = NasColors.Secondary, fontSize = 14.5.sp,
+            modifier = Modifier.padding(20.dp))
     }
 }
 
 // ---------------------------------------------------------------- Today
 @Composable
-private fun TodayScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp: (String) -> Unit, onGoUpdates: () -> Unit) {
+private fun TodayScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp: (String) -> Unit, onGoUpdates: () -> Unit, onOpenSettings: () -> Unit) {
     val listState = rememberLazyListState()
+    val pending = state.views.filter { it.updateAvailable }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState) {
         item {
             val date = SimpleDateFormat("EEEE, MMMM d", Locale.US).format(Date())
-            LargeTitle("Today", subtitle = date)
+            LargeTitle("Today", subtitle = date, onAvatar = onOpenSettings)
         }
         if (state.views.isEmpty()) {
-            item { EmptyState("No apps in the catalogue yet. When a build is published, it appears here.") }
+            item { EmptyCard("No apps in the catalogue yet. When a build is published, it appears here.") }
         }
         items(state.spec.todayCards, key = { it.id }) { card ->
             val view = card.packageName?.let { pkg -> state.views.firstOrNull { it.app.packageName == pkg } }
@@ -262,42 +272,77 @@ private fun TodayScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp
                     runCatching { Color(android.graphics.Color.parseColor(card.gradient.getOrNull(1) ?: hex)) }.getOrDefault(Color.Black)
             } ?: (Color.DarkGray to Color.Black)
             Column(
-                Modifier.fillMaxWidth().padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                Modifier.fillMaxWidth().padding(bottom = 18.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(enabled = view != null) { view?.let { onOpenApp(it.app.packageName) } },
             ) {
                 Box(
-                    Modifier.fillMaxWidth().height(150.dp)
-                        .background(Brush.linearGradient(listOf(c1, c2)))
-                        .padding(16.dp),
-                    contentAlignment = Alignment.BottomStart,
+                    Modifier.fillMaxWidth().height(290.dp)
+                        .background(Brush.verticalGradient(listOf(c1, c2))),
                 ) {
-                    Column {
+                    if (view != null) {
+                        Box(Modifier.align(Alignment.BottomEnd).padding(end = 6.dp)) {
+                            Box(Modifier.size(170.dp).clip(RoundedCornerShape(38.dp))) {
+                                AppIcon(view.app.packageName, view.app.displayName, 170)
+                            }
+                        }
+                    }
+                    Column(Modifier.padding(20.dp)) {
                         Text(card.eyebrow.uppercase(), color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text(card.title, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(5.dp))
+                        Text(card.title, color = Color.White, fontSize = 27.sp,
+                            fontWeight = FontWeight.ExtraBold, lineHeight = 32.sp)
                     }
                 }
                 if (view != null) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        AppRow(
-                            view = view,
-                            downloading = state.downloads.containsKey(view.app.packageName),
-                            progress = state.downloads[view.app.packageName],
-                            onPill = { v ->
-                                if (v.status == AppStatus.UPDATE_AVAILABLE) onGoUpdates() else vm.onPill(v)
-                            },
-                            onOpen = { onOpenApp(it.app.packageName) },
-                        )
-                    }
+                    AppRow(
+                        view = view,
+                        downloading = state.downloads.containsKey(view.app.packageName),
+                        progress = state.downloads[view.app.packageName],
+                        onPill = { v ->
+                            if (v.status == AppStatus.UPDATE_AVAILABLE) onGoUpdates() else vm.onPill(v)
+                        },
+                        onOpen = { onOpenApp(it.app.packageName) },
+                    )
                 }
+            }
+        }
+        if (pending.isNotEmpty()) {
+            item {
+                IosGroup {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Updates Available", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.size(21.dp).background(NasColors.Red, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(pending.size.toString(), color = Color.White,
+                                fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    pending.take(3).forEachIndexed { _, view ->
+                        Hairline(88.dp)
+                        AppRow(view, state.downloads.containsKey(view.app.packageName),
+                            state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
+                    }
+                    Hairline(16.dp)
+                    Text("See All Updates", color = NasColors.Blue, fontSize = 16.sp,
+                        modifier = Modifier.clickable { onGoUpdates() }
+                            .padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                Spacer(Modifier.height(6.dp))
             }
         }
         item {
             Text("Every app here is built by Nova Inc and delivered from GitHub. If it is in NAS, it is signed by Nova and verified before it installs.",
-                color = NasColors.Secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 24.dp))
+                color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 8.dp, bottom = 26.dp))
         }
     }
 }
@@ -309,44 +354,36 @@ private fun AppsScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp:
     val installed = state.views.filter { it.installedVersionCode != null }
     val byCategory = state.views.groupBy { it.app.category }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { LargeTitle("Apps") }
-                Text("Settings", color = NasColors.Blue, fontSize = 16.sp,
-                    modifier = Modifier.clickable { onOpenSettings() }.padding(8.dp))
-            }
-        }
+        item { LargeTitle("Apps", onAvatar = onOpenSettings) }
         if (state.views.isEmpty()) {
-            item { EmptyState("The catalogue is empty right now.") }
+            item { EmptyCard("The catalogue is empty right now.") }
         }
         if (installed.isNotEmpty()) {
-            item { SectionTitle("My Apps") }
-            items(installed, key = { "my-" + it.app.packageName }) { view ->
-                AppRow(view, state.downloads.containsKey(view.app.packageName),
-                    state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-            }
-        }
-        item { SectionTitle("All Apps") }
-        for ((category, views) in byCategory) {
+            item { SectionHeader("My Apps") }
             item {
-                Text(category, color = NasColors.Secondary, fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-            }
-            items(views, key = { "all-" + it.app.packageName }) { view ->
-                AppRow(view, state.downloads.containsKey(view.app.packageName),
-                    state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                IosGroup {
+                    installed.forEachIndexed { i, view ->
+                        if (i > 0) Hairline(88.dp)
+                        AppRow(view, state.downloads.containsKey(view.app.packageName),
+                            state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
+                    }
+                }
             }
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        for ((category, views) in byCategory) {
+            item { GroupLabel(category) }
+            item {
+                IosGroup {
+                    views.forEachIndexed { i, view ->
+                        if (i > 0) Hairline(88.dp)
+                        AppRow(view, state.downloads.containsKey(view.app.packageName),
+                            state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(28.dp)) }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.padding(top = 14.dp, bottom = 2.dp))
 }
 
 // ---------------------------------------------------------------- App page
@@ -354,193 +391,300 @@ private fun SectionTitle(text: String) {
 private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Float?, vm: NasViewModel, onBack: () -> Unit) {
     val app = view.app
     val latest = app.latest
-    val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
-            Text("‹ Apps", color = NasColors.Blue, fontSize = 16.sp,
-                modifier = Modifier.clickable { onBack() }.padding(vertical = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppIcon(app.packageName, app.displayName, 92)
-                Spacer(Modifier.width(14.dp))
-                Column {
-                    Text(app.displayName, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(app.description.ifBlank { app.category }, color = NasColors.Secondary, fontSize = 13.sp)
-                    Text(app.developer, color = NasColors.Secondary, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Row {
-                        NasPill(pillActionFor(view, downloading), progress) { vm.onPill(view) }
-                    }
-                }
+            Text("‹  Apps", color = NasColors.Blue, fontSize = 17.sp,
+                modifier = Modifier.clickable { onBack() }.padding(vertical = 10.dp))
+            // iOS hero: centred icon, name, subtitle, developer, pill.
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                AppIcon(app.packageName, app.displayName, 118)
+                Spacer(Modifier.height(12.dp))
+                Text(app.displayName, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center)
+                Text(app.description.ifBlank { app.category }, color = NasColors.Secondary,
+                    fontSize = 15.sp, textAlign = TextAlign.Center, maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 12.dp, top = 2.dp))
+                Text(app.developer, color = NasColors.Blue, fontSize = 15.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+                Spacer(Modifier.height(12.dp))
+                NasPill(pillActionFor(view, downloading), progress) { vm.onPill(view) }
             }
-            // Stats strip (kit): Version · Size · Updated · Managed
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween) {
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().height(0.6.dp)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
+            // Stats strip with vertical hairlines, App Store style.
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Stat(latest.versionName, "Version")
+                StatDivider()
                 Stat(formatSize(latest.sizeBytes), "Size")
-                Stat(latest.publishedAt.take(10).ifBlank { "—" }, "Updated")
-                Stat(if (view.managedByNas) "Yes" else "No", "Managed")
+                StatDivider()
+                Stat(shortDate(latest.publishedAt), "Updated")
+                StatDivider()
+                Stat(latest.buildType.replaceFirstChar { it.uppercase() }, "Track")
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Box(Modifier.fillMaxWidth().height(0.6.dp)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
         }
         if (!view.managedByNas && view.installedVersionCode != null && view.status == AppStatus.UPDATE_AVAILABLE) {
             item {
-                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF4E5)).padding(13.dp)) {
+                Box(Modifier.fillMaxWidth().padding(top = 14.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF4E5)).padding(14.dp)) {
                     Text("Installed outside NAS. Install this update via NAS once to enable automatic updates.",
-                        color = Color(0xFF7A4A00), fontSize = 14.sp)
+                        color = Color(0xFF7A4A00), fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
         }
         if (view.status == AppStatus.REVOKED) {
             item {
-                Box(Modifier.fillMaxWidth().padding(vertical = 10.dp)
-                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFFDECEA)).padding(13.dp)) {
+                Box(Modifier.fillMaxWidth().padding(top = 14.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFFDECEA)).padding(14.dp)) {
                     Text("This version was revoked by the publisher and will not be installed.",
                         color = Color(0xFF8B1A12), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
         item {
-            SectionTitle("What's New")
-            Text("Version ${latest.versionName} · ${latest.publishedAt.take(10)}", color = NasColors.Secondary, fontSize = 13.sp)
-            Text(latest.changelog.ifBlank { "No notes for this version." }, fontSize = 14.5.sp, modifier = Modifier.padding(top = 4.dp))
+            SectionHeader("What's New")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Version ${latest.versionName}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(shortDate(latest.publishedAt), color = NasColors.Secondary, fontSize = 14.sp)
+            }
+            Text(latest.changelog.ifBlank { "No notes for this version." },
+                fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 5.dp))
         }
-        if (app.screenshotUrls.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(10.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(app.screenshotUrls.size) { i ->
-                        val (c1, c2) = brandGradient(app.packageName)
-                        Box(Modifier.size(width = 118.dp, height = 210.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Brush.linearGradient(listOf(c1, c2))))
+        item {
+            SectionHeader("Preview")
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(3) { i ->
+                    val (c1, c2) = brandGradient(app.packageName)
+                    Box(
+                        Modifier.size(width = 132.dp, height = 234.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(Brush.verticalGradient(listOf(c1, c2)))
+                            .padding(16.dp),
+                    ) {
+                        Column {
+                            AppIcon(app.packageName, app.displayName, 52)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                when (i) {
+                                    0 -> app.displayName
+                                    1 -> app.category
+                                    else -> "By ${app.developer}"
+                                },
+                                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
+                            )
+                            Text(
+                                when (i) {
+                                    0 -> app.description.ifBlank { "From Nova Inc" }
+                                    1 -> "Signed & verified"
+                                    else -> "Always current"
+                                },
+                                color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp,
+                            )
+                        }
                     }
                 }
+            }
+        }
+        if (app.description.isNotBlank()) {
+            item {
+                SectionHeader("About")
+                Text(app.description, fontSize = 15.sp, lineHeight = 21.sp)
             }
         }
         item {
-            SectionTitle("Information")
-            InfoRow("Package", app.packageName)
-            InfoRow("Signer", "Nova Inc · ${latest.signerCertSha256.take(8)}…")
-            InfoRow("Build type", latest.buildType.replaceFirstChar { it.uppercase() })
-            InfoRow("Channel", app.channel.replaceFirstChar { it.uppercase() })
-            latest.sourceCommit?.let { InfoRow("Source commit", it.take(7)) }
-            InfoRow("Requires", "Android ${when (latest.minSdk) { 26 -> "8.0" else -> "API ${latest.minSdk}" }}+")
-            // Track selection (§7.5): release/debug never silently overwrite
-            Spacer(Modifier.height(10.dp))
-            Text("Update track", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text("Release and debug builds never overwrite each other automatically. Switching track is your explicit choice.",
-                color = NasColors.Secondary, fontSize = 13.sp)
-            val selected = view.selectedTrack
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                listOf("release", "debug").forEachIndexed { idx, track ->
-                    SegmentedButton(
-                        selected = selected == track,
-                        onClick = { scope.launch { vm.setTrack(app.packageName, track) } },
-                        shape = SegmentedButtonDefaults.itemShape(idx, 2),
-                        enabled = track == latest.buildType || view.installedBuildType == track,
-                    ) { Text(track.replaceFirstChar { it.uppercase() }) }
+            SectionHeader("Information")
+            IosGroup {
+                InfoRow("Seller", app.developer)
+                Hairline()
+                InfoRow("Size", formatSize(latest.sizeBytes))
+                Hairline()
+                InfoRow("Category", app.category)
+                Hairline()
+                InfoRow("Compatibility", "Android ${when (latest.minSdk) { 26 -> "8.0" else -> "API ${latest.minSdk}" }} or later")
+                Hairline()
+                InfoRow("Signature", "Verified · Nova Inc", NasColors.Green)
+                Hairline()
+                InfoRow("Channel", app.channel.replaceFirstChar { it.uppercase() })
+            }
+        }
+        item {
+            GroupLabel("Update track")
+            IosGroup {
+                Column(Modifier.padding(16.dp)) {
+                    IosSegmented(
+                        options = listOf("Release", "Debug"),
+                        selectedIndex = if (view.selectedTrack == "debug") 1 else 0,
+                        onSelect = { idx -> vm.setTrack(app.packageName, if (idx == 1) "debug" else "release") },
+                    )
+                    Text("Release and debug builds never overwrite each other automatically. This app currently publishes ${latest.buildType} builds.",
+                        color = NasColors.Secondary, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 10.dp))
                 }
             }
-            Text("This app currently publishes ${latest.buildType} builds.",
-                color = NasColors.Secondary, fontSize = 12.5.sp, modifier = Modifier.padding(top = 4.dp))
         }
         if (app.history.isNotEmpty()) {
-            item { SectionTitle("Version History") }
-            items(app.history, key = { it.versionCode }) { h ->
-                Column(Modifier.padding(vertical = 6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Version ${h.versionName}", fontWeight = FontWeight.SemiBold, fontSize = 14.5.sp)
-                        Text(h.publishedAt.take(10), color = NasColors.Secondary, fontSize = 13.sp)
+            item { GroupLabel("Version history") }
+            item {
+                IosGroup {
+                    app.history.forEachIndexed { i, h ->
+                        if (i > 0) Hairline()
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Version ${h.versionName}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text(shortDate(h.publishedAt), color = NasColors.Secondary, fontSize = 13.5.sp)
+                            }
+                            if (h.changelog.isNotBlank()) {
+                                Text(h.changelog, fontSize = 13.5.sp, color = NasColors.Secondary,
+                                    lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+                            }
+                        }
                     }
-                    if (h.changelog.isNotBlank()) Text(h.changelog, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
             }
         }
-        item { Spacer(Modifier.height(28.dp)) }
+        item { Spacer(Modifier.height(30.dp)) }
     }
 }
 
 @Composable
 private fun Stat(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Text(label.uppercase(), color = NasColors.Secondary, fontSize = 11.sp)
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+            color = MaterialTheme.colorScheme.onSurface)
+        Text(label.uppercase(), color = NasColors.Secondary, fontSize = 11.sp,
+            fontWeight = FontWeight.Medium)
     }
 }
 
 @Composable
-private fun InfoRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = NasColors.Secondary, fontSize = 14.sp)
-        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+private fun StatDivider() {
+    Box(Modifier.width(0.6.dp).height(30.dp)
+        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)))
+}
+
+/** Label/value row inside an IosGroup (iOS Information style). */
+@Composable
+private fun InfoRow(label: String, value: String, valueColor: Color? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = NasColors.Secondary, fontSize = 15.sp)
+        Text(value, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+            color = valueColor ?: MaterialTheme.colorScheme.onSurface)
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
+}
+
+private fun shortDate(iso: String): String {
+    val raw = iso.take(10)
+    if (raw.length < 10) return "—"
+    return try {
+        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(raw)!!
+        SimpleDateFormat("MMM d", Locale.US).format(parsed)
+    } catch (e: Exception) { raw }
 }
 
 // ---------------------------------------------------------------- Updates
 @Composable
-private fun UpdatesScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp: (String) -> Unit) {
+private fun UpdatesScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp: (String) -> Unit, onOpenSettings: () -> Unit) {
     val listState = rememberLazyListState()
     val pending = state.views.filter { it.updateAvailable }
     val recent = vm.loadLog().filter { it.type == "install" || it.type == "self-update" }.take(8)
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState) {
-        item { LargeTitle("Updates") }
+        item { LargeTitle("Updates", onAvatar = onOpenSettings) }
         if (state.checking) {
-            item { Text("Checking for updates…", color = NasColors.Secondary, fontSize = 14.sp) }
-        }
-        state.lastOutcome?.let {
-            item { Text(it, color = NasColors.Secondary, fontSize = 13.5.sp, modifier = Modifier.padding(vertical = 4.dp)) }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = NasColors.Blue)
+                    Spacer(Modifier.width(9.dp))
+                    Text("Checking for updates…", color = NasColors.Secondary, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
         }
         if (pending.isEmpty()) {
             item {
-                Text("You're up to date", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-                Text("Every NAS app on this phone is at the latest verified version.",
-                    color = NasColors.Secondary, fontSize = 14.sp)
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CheckCircle(66)
+                    Spacer(Modifier.height(14.dp))
+                    Text("You're up to date", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text("Every NAS app on this phone is at the latest verified version.",
+                        color = NasColors.Secondary, fontSize = 14.5.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 30.dp, top = 5.dp))
+                    if (state.settings.lastCheckedAt > 0) {
+                        Text("Last checked ${SimpleDateFormat("HH:mm", Locale.US).format(Date(state.settings.lastCheckedAt))}",
+                            color = NasColors.Secondary, fontSize = 12.5.sp,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
             }
         } else {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Pending", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    if (pending.size >= 2) {
-                        Text("Update All", color = NasColors.Blue, fontSize = 15.sp,
-                            modifier = Modifier.clickable { vm.updateAll() }.padding(6.dp))
-                    }
+                    Text("Pending Updates", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    Text("Update All", color = NasColors.Blue, fontSize = 16.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable { vm.updateAll() }.padding(6.dp))
                 }
             }
-            items(pending, key = { it.app.packageName }) { view ->
-                Column {
-                    AppRow(view, state.downloads.containsKey(view.app.packageName),
-                        state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
-                    Text(view.app.latest.changelog.ifBlank { "Improvements and fixes." },
-                        color = NasColors.Secondary, fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 68.dp, bottom = 8.dp))
+            item {
+                IosGroup {
+                    pending.forEachIndexed { i, view ->
+                        if (i > 0) Hairline(88.dp)
+                        Column {
+                            AppRow(view, state.downloads.containsKey(view.app.packageName),
+                                state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
+                            Text(view.app.latest.changelog.ifBlank { "Improvements and fixes." },
+                                color = NasColors.Secondary, fontSize = 13.5.sp, lineHeight = 18.sp,
+                                maxLines = 3,
+                                modifier = Modifier.padding(start = 88.dp, end = 16.dp, bottom = 11.dp))
+                        }
+                    }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
             }
         }
         if (recent.isNotEmpty()) {
-            item { SectionTitle("Updated Recently") }
-            items(recent, key = { it.at }) { e ->
-                val view = e.packageName?.let { pkg -> state.views.firstOrNull { it.app.packageName == pkg } }
-                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (view != null) AppIcon(view.app.packageName, view.app.displayName, 46)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(view?.app?.displayName ?: (e.packageName ?: "NAS"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("${e.detail} · ${SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(e.at))}",
-                            color = NasColors.Secondary, fontSize = 12.5.sp)
+            item { SectionHeader("Updated Recently") }
+            item {
+                IosGroup {
+                    recent.forEachIndexed { i, e ->
+                        if (i > 0) Hairline(74.dp)
+                        val view = e.packageName?.let { pkg -> state.views.firstOrNull { it.app.packageName == pkg } }
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (view != null) AppIcon(view.app.packageName, view.app.displayName, 46)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(view?.app?.displayName ?: (e.packageName ?: "NAS"),
+                                    fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
+                                Text("${e.detail} · ${SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(e.at))}",
+                                    color = NasColors.Secondary, fontSize = 12.5.sp, maxLines = 2)
+                            }
+                            if (view != null) NasPill(PillAction.OPEN, null) { vm.openApp(view.app.packageName) }
+                        }
                     }
-                    if (view != null) NasPill(PillAction.OPEN, null) { vm.openApp(view.app.packageName) }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
             }
         }
         item {
-            Text("Automatic updates are ${if (state.settings.autoUpdateGlobal) "on" else "off"}. NAS checks GitHub in the background — silent updates apply only to apps NAS manages, and every one is logged here.",
-                color = NasColors.Secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp, bottom = 24.dp))
+            Text("Automatic updates are ${if (state.settings.autoUpdateGlobal) "on" else "off"}. NAS checks in the background and the moment a new build is published — silent updates apply only to apps NAS manages, and every one is logged.",
+                color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 16.dp, bottom = 26.dp))
         }
     }
 }
@@ -558,29 +702,28 @@ private fun SearchScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenAp
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), state = listState) {
         item {
             LargeTitle("Search")
-            OutlinedTextField(
-                value = query,
-                onValueChange = { vm.searchQuery.value = it },
-                placeholder = { Text("Apps from Nova Inc") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(11.dp),
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(if (query.isBlank()) "Discover" else "${results.size} result(s)",
-                fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            IosSearchField(query, { vm.searchQuery.value = it }, "Apps from Nova Inc")
+        }
+        item {
+            GroupLabel(if (query.isBlank()) "Suggested" else "${results.size} result${if (results.size == 1) "" else "s"}")
         }
         if (results.isEmpty()) {
-            item { EmptyState("No apps match “$query”.") }
-        }
-        items(results, key = { it.app.packageName }) { view ->
-            AppRow(view, state.downloads.containsKey(view.app.packageName),
-                state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            item { EmptyCard("No apps match “$query”.") }
+        } else {
+            item {
+                IosGroup {
+                    results.forEachIndexed { i, view ->
+                        if (i > 0) Hairline(88.dp)
+                        AppRow(view, state.downloads.containsKey(view.app.packageName),
+                            state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
+                    }
+                }
+            }
         }
         item {
             Text("Search is instant and offline — it searches the catalogue already on your phone.",
-                color = NasColors.Secondary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
+                color = NasColors.Secondary, fontSize = 13.sp,
+                modifier = Modifier.padding(top = 14.dp, bottom = 26.dp))
         }
     }
 }
@@ -590,92 +733,129 @@ private fun SearchScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenAp
 private fun SettingsScreen(vm: NasViewModel, onBack: () -> Unit, onShowLog: () -> Unit) {
     val state by vm.state.collectAsState()
     val settings = state.settings
-    var identityText by remember { mutableStateOf("") }
-    var identityMsg by remember { mutableStateOf<String?>(null) }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
-            Text("‹ Apps", color = NasColors.Blue, fontSize = 16.sp,
-                modifier = Modifier.clickable { onBack() }.padding(vertical = 8.dp))
-            Text("Settings", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(8.dp))
-            Text("Appearance", fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
-            Text("System follows your phone — light by day, dark by night, switching by itself.",
-                color = NasColors.Secondary, fontSize = 13.sp)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                listOf("light" to "Light", "system" to "System", "dark" to "Dark").forEachIndexed { idx, (mode, label) ->
-                    SegmentedButton(
-                        selected = settings.theme == mode,
-                        onClick = { vm.setTheme(mode) },
-                        shape = SegmentedButtonDefaults.itemShape(idx, 3),
-                    ) { Text(label) }
+            Text("‹  Back", color = NasColors.Blue, fontSize = 17.sp,
+                modifier = Modifier.clickable { onBack() }.padding(vertical = 10.dp))
+            Text("Settings", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(14.dp))
+            IosGroup {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(58.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF48484A), Color(0xFF1C1C1E)))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Z", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column {
+                        Text("Zenas Ayansipe", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Nova Inc · Store owner", color = NasColors.Secondary, fontSize = 13.5.sp)
+                    }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        }
+        item { GroupLabel("Appearance") }
+        item {
+            IosGroup {
+                Column(Modifier.padding(16.dp)) {
+                    IosSegmented(
+                        options = listOf("Light", "System", "Dark"),
+                        selectedIndex = when (settings.theme) { "light" -> 0; "dark" -> 2; else -> 1 },
+                        onSelect = { vm.setTheme(listOf("light", "system", "dark")[it]) },
+                    )
+                    Text("System follows your phone — light by day, dark by night, switching by itself.",
+                        color = NasColors.Secondary, fontSize = 12.5.sp, lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 10.dp))
+                }
+            }
+        }
+        item { GroupLabel("Updates") }
+        item {
+            IosGroup {
+                SettingSwitch("Automatic Updates", "For all NAS-managed apps", settings.autoUpdateGlobal) { vm.setAutoUpdateGlobal(it) }
+                Hairline()
+                SettingSwitch("Wi-Fi Only Downloads", "Protect your data bundle", settings.wifiOnly) { vm.setWifiOnly(it) }
+            }
+        }
+        if (state.views.isNotEmpty()) {
+            item { GroupLabel("Per-app auto-update") }
+            item {
+                IosGroup {
+                    state.views.forEachIndexed { i, view ->
+                        if (i > 0) Hairline()
+                        SettingSwitch(
+                            view.app.displayName,
+                            if (view.managedByNas) "Managed by NAS" else "Install via NAS once to manage",
+                            vm.storeSettings().perAppAutoUpdate[view.app.packageName] ?: settings.autoUpdateGlobal,
+                        ) { vm.setAutoUpdateFor(view.app.packageName, it) }
+                    }
+                }
+            }
+        }
+        item { GroupLabel("Store") }
+        item {
+            IosGroup {
+                InfoRow("Registry", "v${settings.lastRegistryVersion}")
+                Hairline()
+                InfoRow("Last checked", if (settings.lastCheckedAt == 0L) "Never" else SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(settings.lastCheckedAt)))
+                Hairline()
+                InfoRow("Decryption key", if (vm.hasAgeIdentity()) "Built in" else "Not configured",
+                    if (vm.hasAgeIdentity()) NasColors.Green else NasColors.Red)
+                Hairline()
+                Text("Check for Updates", color = NasColors.Blue, fontSize = 16.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { vm.checkNow() }
+                        .padding(horizontal = 16.dp, vertical = 12.dp))
+            }
+        }
+        item { GroupLabel("About") }
+        item {
+            IosGroup {
+                Row(
+                    Modifier.fillMaxWidth().clickable { onShowLog() }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Update Log", fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    Text("›", color = NasColors.Secondary, fontSize = 20.sp)
+                }
+                Hairline()
+                vm.diagnostics().forEachIndexed { i, (k, v) ->
+                    if (i > 0) Hairline()
+                    InfoRow(k, v)
+                }
+            }
         }
         item {
-            SettingSwitch("Automatic Updates", "For all NAS-managed apps", settings.autoUpdateGlobal) { vm.setAutoUpdateGlobal(it) }
-            SettingSwitch("Wi-Fi Only Downloads", "Protect your data bundle", settings.wifiOnly) { vm.setWifiOnly(it) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            SectionTitle("Per-app auto-update")
-        }
-        items(state.views, key = { "set-" + it.app.packageName }) { view ->
-            SettingSwitch(
-                view.app.displayName,
-                if (view.managedByNas) "Managed by NAS" else "Not managed yet — install via NAS once",
-                vm.storeSettings().perAppAutoUpdate[view.app.packageName] ?: settings.autoUpdateGlobal,
-            ) { vm.setAutoUpdateFor(view.app.packageName, it) }
-        }
-        item {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            SectionTitle("Store")
-            InfoRow("Registry", settings.registrySource.substringAfterLast('/').ifBlank { "nas.novamail.store" } + " · v${settings.lastRegistryVersion}")
-            InfoRow("Last checked", if (settings.lastCheckedAt == 0L) "Never" else SimpleDateFormat("MMM d, HH:mm", Locale.US).format(Date(settings.lastCheckedAt)))
-            InfoRow("Decryption key", if (vm.hasAgeIdentity()) "Set up ✓" else "Not set up")
-            Button(onClick = { vm.checkNow() }, modifier = Modifier.padding(vertical = 8.dp)) { Text("Check Now") }
-            Text("Encrypted builds (AGT) need your decryption key on this device. Paste it here once — it is stored encrypted in the Android Keystore and never leaves the phone.",
-                color = NasColors.Secondary, fontSize = 13.sp)
-            OutlinedTextField(
-                value = identityText,
-                onValueChange = { identityText = it },
-                placeholder = { Text("AGE-SECRET-KEY-1…") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                shape = RoundedCornerShape(11.dp),
-            )
-            Button(
-                onClick = {
-                    identityMsg = if (vm.importAgeIdentity(identityText)) {
-                        identityText = ""
-                        "Decryption key saved."
-                    } else "That doesn't look like a valid age secret key."
-                },
-                modifier = Modifier.padding(vertical = 8.dp),
-            ) { Text("Save Decryption Key") }
-            identityMsg?.let { Text(it, fontSize = 13.5.sp, color = NasColors.Secondary) }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            SectionTitle("Diagnostics")
-        }
-        items(vm.diagnostics(), key = { it.first }) { (k, v) -> InfoRow(k, v) }
-        item {
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = onShowLog, modifier = Modifier.padding(vertical = 8.dp)) { Text("View Update Log") }
-            Text("NAS is a private store for Nova Inc apps. No account, no analytics — nothing about this phone leaves it.",
-                color = NasColors.Secondary, fontSize = 13.sp, modifier = Modifier.padding(bottom = 28.dp))
+            Text("NAS is a private store for Nova Inc apps. No account, no analytics — nothing about this phone leaves it. Encrypted builds decrypt on this device with the key baked into NAS at build time; it never leaves the phone.",
+                color = NasColors.Secondary, fontSize = 13.sp, lineHeight = 18.sp,
+                modifier = Modifier.padding(top = 16.dp, bottom = 30.dp))
         }
     }
 }
 
 @Composable
 private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 15.5.sp)
-            Text(subtitle, color = NasColors.Secondary, fontSize = 13.sp)
+            Text(title, fontSize = 16.sp)
+            Text(subtitle, color = NasColors.Secondary, fontSize = 12.5.sp)
         }
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = NasColors.Green),
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = NasColors.Green,
+                checkedThumbColor = Color.White,
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedThumbColor = Color.White,
+                checkedBorderColor = Color.Transparent,
+                uncheckedBorderColor = Color.Transparent,
+            ),
         )
     }
 }
@@ -685,27 +865,35 @@ private fun LogScreen(vm: NasViewModel, onBack: () -> Unit) {
     val events = vm.loadLog()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
-            Text("‹ Settings", color = NasColors.Blue, fontSize = 16.sp,
-                modifier = Modifier.clickable { onBack() }.padding(vertical = 8.dp))
-            Text("Update Log", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.height(8.dp))
+            Text("‹  Settings", color = NasColors.Blue, fontSize = 17.sp,
+                modifier = Modifier.clickable { onBack() }.padding(vertical = 10.dp))
+            Text("Update Log", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(12.dp))
         }
         if (events.isEmpty()) {
-            item { EmptyState("Nothing yet. Checks, downloads, verifications and installs will be recorded here.") }
-        }
-        items(events, key = { it.at }) { e ->
-            Column(Modifier.padding(vertical = 7.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(e.type.uppercase(), fontWeight = FontWeight.Bold, fontSize = 12.sp,
-                        color = if (e.type == "security") NasColors.Red else NasColors.Blue)
-                    Text(SimpleDateFormat("MMM d, HH:mm:ss", Locale.US).format(Date(e.at)),
-                        color = NasColors.Secondary, fontSize = 12.sp)
+            item { EmptyCard("Nothing yet. Checks, downloads, verifications and installs will be recorded here.") }
+        } else {
+            item {
+                IosGroup {
+                    events.forEachIndexed { i, e ->
+                        if (i > 0) Hairline()
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(e.type.uppercase(), fontWeight = FontWeight.Bold, fontSize = 11.5.sp,
+                                    color = if (e.type == "security") NasColors.Red else NasColors.Blue)
+                                Text(SimpleDateFormat("MMM d, HH:mm:ss", Locale.US).format(Date(e.at)),
+                                    color = NasColors.Secondary, fontSize = 12.sp)
+                            }
+                            Text(e.detail, fontSize = 14.sp, lineHeight = 19.sp,
+                                modifier = Modifier.padding(top = 2.dp))
+                            if (e.packageName != null) {
+                                Text(e.packageName, color = NasColors.Secondary, fontSize = 12.sp)
+                            }
+                        }
+                    }
                 }
-                Text(e.detail, fontSize = 13.5.sp)
-                if (e.packageName != null) Text(e.packageName, color = NasColors.Secondary, fontSize = 12.sp)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         }
-        item { Spacer(Modifier.height(24.dp)) }
+        item { Spacer(Modifier.height(28.dp)) }
     }
 }
