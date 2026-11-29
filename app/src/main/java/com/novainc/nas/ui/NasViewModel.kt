@@ -125,7 +125,8 @@ class NasViewModel(app: Application) : AndroidViewModel(app) {
     fun onPill(view: AppStateView) {
         when (pillActionFor(view, downloading = false)) {
             PillAction.OPEN -> openApp(view.app.packageName)
-            PillAction.GET, PillAction.UPDATE -> runUpdate(view, userInitiated = true)
+            PillAction.GET, PillAction.UPDATE ->
+                viewModelScope.launch { runUpdate(view, userInitiated = true) }
             else -> {}
         }
     }
