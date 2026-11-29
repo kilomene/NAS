@@ -4,10 +4,10 @@ import com.novainc.nas.core.AgeDecrypt
 import com.novainc.nas.core.AppStatus
 import com.novainc.nas.core.StatusEngine
 import com.novainc.nas.core.VerifyGate
-import com.novainc.nas.data.RegistryApp
-import com.novainc.nas.data.RegistryAppLatest
-import com.novainc.nas.data.RegistryParser
-import com.novainc.nas.data.RegistryVerifier
+import com.novainc.nas.store.RegistryApp
+import com.novainc.nas.store.RegistryAppLatest
+import com.novainc.nas.store.RegistryParser
+import com.novainc.nas.store.RegistryVerifier
 import com.novainc.nas.featurehost.SpecFloor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
