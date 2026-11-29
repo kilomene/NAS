@@ -13,8 +13,8 @@ android {
         applicationId = "com.novainc.nas"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Registry signing public key (Ed25519, base64 raw) — pinned trust
         // root for the catalogue. The private key never ships.
@@ -96,6 +96,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.3.0"))
     implementation("com.google.firebase:firebase-messaging")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Real screenshot loading for the app page Preview (Amendment B).
+    implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.google.code.gson:gson:2.10.1")
     // Ed25519 (registry signatures) + X25519/ChaCha20-Poly1305/HKDF (age).
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
