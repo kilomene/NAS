@@ -2,7 +2,7 @@ package com.novainc.nas.core
 
 import com.novainc.nas.store.RegistryApp
 
-/** Per-app status model (spec §10.1). Pure logic — unit tested. */
+/** Per-app status model (spec §10.1). Pure logic, unit tested. */
 enum class AppStatus {
     NOT_INSTALLED,
     UP_TO_DATE,
@@ -31,7 +31,7 @@ object StatusEngine {
      * @param selectedTrack        owner's selected track for this app.
      *
      * Track rule (§7.5): when the registry's latest is of a different track
-     * than the owner's selection, it is not offered as an update at all —
+     * than the owner's selection, it is not offered as an update at all,
      * tracks never silently overwrite each other. When the installed build
      * is of a different track than the selected one, switching is an
      * explicit owner action, surfaced as UPDATE_AVAILABLE only after the
