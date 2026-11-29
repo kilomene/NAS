@@ -2,7 +2,10 @@ package com.novainc.nas.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,10 +43,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import coil.compose.AsyncImage
 import com.novainc.nas.core.AppStateView
 import com.novainc.nas.core.AppStatus
 import com.novainc.nas.core.StatusEngine
@@ -391,6 +399,12 @@ private fun AppsScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp:
 private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Float?, vm: NasViewModel, onBack: () -> Unit) {
     val app = view.app
     val latest = app.latest
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    var shotViewer by rememberSaveable { mutableStateOf<Int?>(null) }
+    if (showHistory) {
+        VersionHistoryScreen(app = app, onBack = { showHistory = false })
+        return
+    }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         item {
             Text("‹  Apps", color = NasColors.Blue, fontSize = 17.sp,
@@ -448,45 +462,44 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
             }
         }
         item {
-            SectionHeader("What's New")
+            // App Store form (Amendment B): the What's New header itself
+            // carries the chevron and opens the Version History page.
+            val hasHistory = app.history.isNotEmpty()
+            Row(
+                Modifier.fillMaxWidth()
+                    .then(if (hasHistory) Modifier.clickable { showHistory = true } else Modifier)
+                    .padding(top = 20.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("What's New", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                if (hasHistory) {
+                    Text(" ›", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                        color = NasColors.Secondary)
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Version ${latest.versionName}", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(shortDate(latest.publishedAt), color = NasColors.Secondary, fontSize = 14.sp)
+                Text("Version ${latest.versionName}", fontSize = 15.sp, color = NasColors.Secondary)
+                Text(relativeTime(latest.publishedAt), color = NasColors.Secondary, fontSize = 15.sp)
             }
             Text(latest.changelog.ifBlank { "No notes for this version." },
                 fontSize = 15.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 5.dp))
         }
-        item {
-            SectionHeader("Preview")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(3) { i ->
-                    val (c1, c2) = brandGradient(app.packageName)
-                    Box(
-                        Modifier.size(width = 132.dp, height = 234.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(Brush.verticalGradient(listOf(c1, c2)))
-                            .padding(16.dp),
-                    ) {
-                        Column {
-                            AppIcon(app.packageName, app.displayName, 52)
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                when (i) {
-                                    0 -> app.displayName
-                                    1 -> app.category
-                                    else -> "By ${app.developer}"
-                                },
-                                color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
-                            )
-                            Text(
-                                when (i) {
-                                    0 -> app.description.ifBlank { "From Nova Inc" }
-                                    1 -> "Signed & verified"
-                                    else -> "Always current"
-                                },
-                                color = Color.White.copy(alpha = 0.85f), fontSize = 12.5.sp,
-                            )
-                        }
+        if (app.screenshotUrls.isNotEmpty()) {
+            item {
+                SectionHeader("Preview")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(app.screenshotUrls.size) { i ->
+                        AsyncImage(
+                            model = app.screenshotUrls[i],
+                            contentDescription = "${app.displayName} screenshot ${i + 1}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(width = 138.dp, height = 245.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .border(0.6.dp,
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                    RoundedCornerShape(16.dp))
+                                .clickable { shotViewer = i },
+                        )
                     }
                 }
             }
@@ -528,28 +541,136 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                 }
             }
         }
-        if (app.history.isNotEmpty()) {
-            item { GroupLabel("Version history") }
+        item { Spacer(Modifier.height(30.dp)) }
+        val openShot = shotViewer
+        if (openShot != null && app.screenshotUrls.isNotEmpty()) {
             item {
-                IosGroup {
-                    app.history.forEachIndexed { i, h ->
-                        if (i > 0) Hairline()
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Version ${h.versionName}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                                Text(shortDate(h.publishedAt), color = NasColors.Secondary, fontSize = 13.5.sp)
-                            }
-                            if (h.changelog.isNotBlank()) {
-                                Text(h.changelog, fontSize = 13.5.sp, color = NasColors.Secondary,
-                                    lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-                            }
-                        }
-                    }
+                ScreenshotViewer(urls = app.screenshotUrls, startIndex = openShot,
+                    onClose = { shotViewer = null })
+            }
+        }
+    }
+}
+
+/** Full screen screenshot viewer (Amendment B): black page, swipe between
+ *  shots, counter at the bottom, close at the top. */
+@Composable
+private fun ScreenshotViewer(urls: List<String>, startIndex: Int, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val pagerState = rememberPagerState(
+            initialPage = startIndex.coerceIn(0, urls.size - 1),
+            pageCount = { urls.size },
+        )
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                AsyncImage(
+                    model = urls[page],
+                    contentDescription = "Screenshot ${page + 1}",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(16.dp).size(34.dp)
+                    .clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✕", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            if (urls.size > 1) {
+                Text("${pagerState.currentPage + 1} of ${urls.size}",
+                    color = Color.White.copy(alpha = 0.75f), fontSize = 13.5.sp,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp))
+            }
+        }
+    }
+}
+
+/** Version History page (Amendment B), in the App Store form the owner
+ *  sent: large title, circular back button, a plain list with hairlines,
+ *  relative times, and long notes collapsed behind a blue "more". */
+@Composable
+private fun VersionHistoryScreen(app: com.novainc.nas.store.RegistryApp, onBack: () -> Unit) {
+    val entries = listOf(
+        Triple(app.latest.versionName, app.latest.publishedAt, app.latest.changelog),
+    ) + app.history.map { Triple(it.versionName, it.publishedAt, it.changelog) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                .clickable { onBack() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("‹", fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 3.dp))
+        }
+        Text("Version History", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
+            modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
+        LazyColumn(Modifier.fillMaxSize()) {
+            items(entries.size) { i ->
+                val (version, publishedAt, changelog) = entries[i]
+                if (i > 0) {
+                    Box(Modifier.fillMaxWidth().height(0.6.dp)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)))
+                }
+                HistoryEntry(version, publishedAt, changelog)
+            }
+            item { Spacer(Modifier.height(30.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun HistoryEntry(versionName: String, publishedAt: String, changelog: String) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val collapsible = changelog.length > 170
+    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(versionName, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(relativeTime(publishedAt), color = NasColors.Secondary, fontSize = 15.sp)
+        }
+        if (changelog.isNotBlank()) {
+            Box(Modifier.padding(top = 5.dp)) {
+                Text(
+                    changelog,
+                    fontSize = 15.5.sp, lineHeight = 21.5.sp,
+                    maxLines = if (expanded || !collapsible) Int.MAX_VALUE else 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (collapsible && !expanded) {
+                    Text("more", color = NasColors.Blue, fontSize = 15.5.sp,
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .background(MaterialTheme.colorScheme.background)
+                            .clickable { expanded = true }
+                            .padding(start = 10.dp))
                 }
             }
         }
-        item { Spacer(Modifier.height(30.dp)) }
     }
+}
+
+/** App Store style relative time: Today, 1d ago, 3d ago, 1w ago, 2w ago,
+ *  1mo ago, then the short date. */
+private fun relativeTime(iso: String): String {
+    val raw = iso.take(10)
+    if (raw.length < 10) return ""
+    return try {
+        val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(raw)!!
+        val days = (Date().time - parsed.time) / 86_400_000L
+        when {
+            days <= 0L -> "Today"
+            days == 1L -> "1d ago"
+            days < 7L -> "${days}d ago"
+            days < 30L -> "${days / 7}w ago"
+            days < 365L -> "${days / 30}mo ago"
+            else -> shortDate(iso)
+        }
+    } catch (e: Exception) { shortDate(iso) }
 }
 
 @Composable
