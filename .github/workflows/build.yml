@@ -37,10 +37,13 @@ jobs:
 
       - name: Run unit tests and build the debug APK
         env:
-          # Baked into the app at build time: the AGT decryption identity
-          # (owner's order — no manual paste step) and the registry key.
+          # Every value the app needs comes from the repo secrets
+          # (owner's standing rule: nothing baked in, nothing typed in).
           NAS_AGE_IDENTITY: ${{ secrets.NAS_AGE_IDENTITY }}
           NAS_REGISTRY_PUBKEY_B64: ${{ secrets.NAS_REGISTRY_PUBKEY_B64 }}
+          NAS_REGISTRY_URL: ${{ secrets.NAS_REGISTRY_URL }}
+          NAS_REGISTRY_MIRROR_URL: ${{ secrets.NAS_REGISTRY_MIRROR_URL }}
+          NAS_SPEC_URL: ${{ secrets.NAS_SPEC_URL }}
         run: gradle :app:testDebugUnitTest :app:assembleDebug --console=plain
 
       - name: Emit build-info.json
