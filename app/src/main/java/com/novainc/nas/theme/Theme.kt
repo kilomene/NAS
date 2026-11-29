@@ -7,7 +7,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-/** NAS design tokens — UI kit v1.1, spec §14. Colours are the kit's, not
+/** NAS design tokens, UI kit v1.1, spec §14. Colours are the kit's, not
  *  invented: Action blue #0071E3, pill grey #F0F0F5, text #1D1D1F,
  *  secondary #86868B, success #30D158, badge/alert #FF3B30, Nova gold
  *  #D4AF37 (AGT accent only). */
@@ -55,7 +55,7 @@ private val DarkScheme = darkColorScheme(
 )
 
 /** Theme mode from Settings (spec §14.1): "light" | "dark" | "system".
- *  System is the default and follows the phone — light by day, dark by
+ *  System is the default and follows the phone, light by day, dark by
  *  night, switching automatically with the OS. */
 @Composable
 fun NasTheme(mode: String, content: @Composable () -> Unit) {
