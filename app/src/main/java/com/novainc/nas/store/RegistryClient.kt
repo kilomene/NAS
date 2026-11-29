@@ -70,13 +70,13 @@ class RegistryClient(private val store: Store) {
             store.saveSettings(s)
             return@withContext FetchResult.Ok(chosen, bestSource, fresh)
         }
-        // Fall back to the last verified cache — offline is a normal state.
+        // Fall back to the last verified cache, offline is a normal state.
         val cached = loadCached()
         if (cached != null) {
             val s = store.loadSettings(); s.lastCheckedAt = System.currentTimeMillis(); store.saveSettings(s)
             return@withContext FetchResult.Ok(cached, "cache", fresh = false)
         }
-        FetchResult.Failed("Couldn't check for updates — no registry source answered and no verified cache exists")
+        FetchResult.Failed("Couldn't check for updates, no registry source answered and no verified cache exists")
     }
 
     fun loadCached(): Registry? {
