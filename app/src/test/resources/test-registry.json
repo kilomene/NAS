@@ -1,0 +1,41 @@
+{
+  "registryVersion": 7,
+  "generatedAt": "2026-11-28T22:00:00Z",
+  "publisher": "test",
+  "apps": [
+    {
+      "packageName": "com.novainc.agt",
+      "displayName": "AGT",
+      "developer": "Nova Inc",
+      "description": "Your hosting machine",
+      "iconUrl": null,
+      "screenshotUrls": [],
+      "category": "Tools",
+      "channel": "stable",
+      "latest": {
+        "versionCode": 34,
+        "versionName": "1.7.1",
+        "buildType": "debug",
+        "apkUrl": "https://example.invalid/agt.apk.age",
+        "encrypted": true,
+        "encryption": "age",
+        "sizeBytes": 81100739,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "artifactSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "signerCertSha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "minSdk": 26,
+        "publishedAt": "2026-11-28T19:55:00Z",
+        "sourceCommit": "543cf8c",
+        "changelog": "Gen 3",
+        "forceUpdate": false,
+        "revoked": false
+      },
+      "history": []
+    }
+  ],
+  "signature": {
+    "alg": "Ed25519",
+    "keyId": "nas-registry-1",
+    "value": "yKk54krN+1OKPr4Oej0rpYx646Ik7NlOMM3NsaJmyvpLixluXHOvuoaPPx6XeoYgLmA5cU7frXY7FCFcNYPwDA=="
+  }
+}
