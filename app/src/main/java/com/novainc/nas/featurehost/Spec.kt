@@ -4,13 +4,21 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.novainc.nas.store.RegistryVerifier
 
-/** FeatureHost storefront spec (spec §15).
+/** FeatureHost storefront spec (spec §15, grown in v1.3 by the owner's
+ *  order that NAS is a spec driven shell, not a compiled app).
  *
- *  The spec controls storefront CONTENT only: Today editorial cards,
- *  section ordering/labelling, promotional highlights. The SAFETY FLOOR —
- *  Updates tab + badge, update engine + settings + log, verify gate +
- *  security UI, app-page Information block — is native and permanent.
- *  A spec that attempts to touch a floor element is rejected IN FULL. */
+ *  The spec carries the storefront COMPOSITION: the Today cards, the
+ *  section order on the Today page and on the app page, the section
+ *  labels, the Apps grouping order, and the storefront texts. The shell
+ *  renders that composition with the designed native components, so a
+ *  spec can rearrange and relabel the store but can never thin its
+ *  design: the order lists are normalised so a section the spec omits
+ *  returns in its default place instead of vanishing.
+ *  The SAFETY FLOOR, Updates tab and badge, update engine and settings
+ *  and log, verify gate and security UI, stays native and permanent,
+ *  and the app page Information block renders from native data wherever
+ *  the order places it. A spec that attempts to set a floor key is
+ *  rejected IN FULL. */
 data class TodayCard(
     val id: String,
     val eyebrow: String,
@@ -24,10 +32,36 @@ data class StorefrontSpec(
     val todayCards: List<TodayCard>,
     val appsSectionTitle: String,
     val todaySectionOrder: List<String>,
+    val todayFooter: String = "",
+    val appPageSections: List<String> = SpecFloor.APP_PAGE_SECTIONS,
+    val appsMyAppsTitle: String = "My Apps",
+    val categoryOrder: List<String> = emptyList(),
+    val whatsNewTitle: String = "What's New",
+    val previewTitle: String = "Preview",
+    val aboutTitle: String = "About",
     val rawJson: String,
 )
 
 object SpecFloor {
+    /** Section ids the Today page is composed of, in default order. */
+    val TODAY_SECTIONS = listOf("cards", "updates", "footer")
+
+    /** Section ids the app page is composed of, in default order. The
+     *  information slot renders the native Information block; the spec
+     *  only chooses where it sits. */
+    val APP_PAGE_SECTIONS = listOf("whatsNew", "preview", "about", "information", "updateTrack")
+
+    const val DEFAULT_TODAY_FOOTER =
+        "Every app here is built by Nova Inc and delivered from GitHub. If it is in NAS, it is signed by Nova and verified before it installs."
+
+    /** A spec may reorder the storefront, never remove from it: known
+     *  ids keep the order the spec gave, and any the spec omitted come
+     *  back in their default order after them. */
+    fun normalizeOrder(given: List<String>, allowed: List<String>): List<String> {
+        val kept = given.filter { it in allowed }.distinct()
+        return kept + allowed.filter { it !in kept }
+    }
+
     /** Keys a spec may never set, anywhere, at any depth. */
     private val FORBIDDEN_KEYS = setOf(
         "tabs", "tabBar", "bottomNavigation", "updatesTab", "badge",
@@ -41,7 +75,7 @@ object SpecFloor {
     }
 
     fun validateAndParse(json: String, publicKeyB64: String, lastAppliedVersion: Long): Check {
-        // Signature first — an unsigned or badly signed spec never parses.
+        // Signature first, an unsigned or badly signed spec never parses.
         if (!RegistryVerifier.verify(json, publicKeyB64)) {
             return Check.Rejected("spec signature invalid")
         }
@@ -74,14 +108,30 @@ object SpecFloor {
                 )
             }
         }
-        val order = (root.getAsJsonArray("todaySectionOrder") ?: com.google.gson.JsonArray())
-            .map { it.asString }
+        val order = normalizeOrder(
+            (root.getAsJsonArray("todaySectionOrder") ?: com.google.gson.JsonArray())
+                .map { it.asString },
+            TODAY_SECTIONS,
+        )
+        val appSections = normalizeOrder(
+            (root.getAsJsonArray("appPageSections") ?: com.google.gson.JsonArray())
+                .map { it.asString },
+            APP_PAGE_SECTIONS,
+        )
         return Check.Ok(
             StorefrontSpec(
                 specVersion = version,
                 todayCards = cards,
                 appsSectionTitle = root.get("appsSectionTitle")?.asString ?: "Apps",
                 todaySectionOrder = order,
+                todayFooter = root.get("todayFooter")?.asString ?: DEFAULT_TODAY_FOOTER,
+                appPageSections = appSections,
+                appsMyAppsTitle = root.get("appsMyAppsTitle")?.asString ?: "My Apps",
+                categoryOrder = (root.getAsJsonArray("categoryOrder") ?: com.google.gson.JsonArray())
+                    .map { it.asString },
+                whatsNewTitle = root.get("whatsNewTitle")?.asString ?: "What's New",
+                previewTitle = root.get("previewTitle")?.asString ?: "Preview",
+                aboutTitle = root.get("aboutTitle")?.asString ?: "About",
                 rawJson = json,
             )
         )
@@ -108,12 +158,19 @@ object SpecFloor {
     fun defaultSpec(): StorefrontSpec = StorefrontSpec(
         specVersion = 0,
         todayCards = listOf(
-            TodayCard("agt-latest", "Now available", "AGT — the newest build, straight from GitHub", "com.novainc.agt", listOf("#232326", "#000000")),
-            TodayCard("nova-latest", "New from Nova Inc", "Nova — social & commerce, always current", "com.nova.app", listOf("#7d2ae8", "#ff2d92")),
-            TodayCard("nas-about", "The store itself", "NAS keeps every Nova app current — automatically", "com.novainc.nas", listOf("#0a84ff", "#0040dd")),
+            TodayCard("agt-latest", "Now available", "AGT, the newest build, straight from GitHub", "com.novainc.agt", listOf("#232326", "#000000")),
+            TodayCard("nova-latest", "New from Nova Inc", "Nova, social & commerce, always current", "com.nova.app", listOf("#7d2ae8", "#ff2d92")),
+            TodayCard("nas-about", "The store itself", "NAS keeps every Nova app current, automatically", "com.novainc.nas", listOf("#0a84ff", "#0040dd")),
         ),
         appsSectionTitle = "Apps",
-        todaySectionOrder = listOf("cards"),
+        todaySectionOrder = TODAY_SECTIONS,
+        todayFooter = DEFAULT_TODAY_FOOTER,
+        appPageSections = APP_PAGE_SECTIONS,
+        appsMyAppsTitle = "My Apps",
+        categoryOrder = emptyList(),
+        whatsNewTitle = "What's New",
+        previewTitle = "Preview",
+        aboutTitle = "About",
         rawJson = "",
     )
 }
