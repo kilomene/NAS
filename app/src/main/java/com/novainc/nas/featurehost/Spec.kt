@@ -2,7 +2,7 @@ package com.novainc.nas.featurehost
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.novainc.nas.data.RegistryVerifier
+import com.novainc.nas.store.RegistryVerifier
 
 /** FeatureHost storefront spec (spec §15).
  *
