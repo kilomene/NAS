@@ -7,7 +7,7 @@ import com.google.firebase.messaging.RemoteMessage
 /**
  * Realtime publish pushes (owner's order 2026-11-28). The Publisher sends
  * a data message to the `nas_updates` topic the moment a new build is
- * published; NAS wakes immediately and runs the standard update check —
+ * published; NAS wakes immediately and runs the standard update check,
  * no waiting for the periodic schedule. The push carries no catalogue
  * data and is never trusted: the signed registry remains the only source
  * of truth, exactly as spec §10 requires.
