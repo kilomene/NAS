@@ -39,7 +39,7 @@ object Notifier {
             .setAutoCancel(true)
             .build()
         try { nm.notify(title.hashCode(), n) } catch (e: SecurityException) {
-            // POST_NOTIFICATIONS not granted — the in-app log still records it.
+            // POST_NOTIFICATIONS not granted, the in-app log still records it.
         }
     }
 }
