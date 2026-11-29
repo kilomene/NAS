@@ -2,7 +2,7 @@ package com.novainc.nas.core
 
 import java.security.MessageDigest
 
-/** The verify-then-install gate (spec §10.4). Pure decision logic — the
+/** The verify-then-install gate (spec §10.4). Pure decision logic, the
  *  caller supplies facts read from the artefact and the device; the gate
  *  decides. EVERY check must pass; there is no path around this gate and
  *  no override. Fail closed. */
@@ -46,7 +46,7 @@ object VerifyGate {
             return Result.Fail("signer", "APK signer does not match the registry's recorded signer")
         }
         if (f.storedSignerPin != null && !signer.equals(f.storedSignerPin, ignoreCase = true)) {
-            return Result.Fail("signerPin", "APK signer does not match the pinned signer for this app (possible re-signing — see spec §11.3)")
+            return Result.Fail("signerPin", "APK signer does not match the pinned signer for this app (possible re-signing, see spec §11.3)")
         }
         if (f.installedSignerCertSha256 != null && !signer.equals(f.installedSignerCertSha256, ignoreCase = true)) {
             return Result.Fail("signerInstalled", "APK signer does not match the installed app's signer; Android would reject this update")
