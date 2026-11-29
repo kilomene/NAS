@@ -32,6 +32,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = Store(this)
+        // The decryption key arrives baked into the build (GitHub secret);
+        // provision it into Keystore-wrapped storage. No paste step.
+        store.provisionBakedIdentity()
+        // Realtime publish pushes: subscribe to the updates topic.
+        com.novainc.nas.core.NasMessagingService.subscribeToUpdateTopic()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
