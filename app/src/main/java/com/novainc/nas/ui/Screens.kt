@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -185,13 +187,24 @@ private fun NasTabBar(current: NasTab, pendingUpdates: Int, onSelect: (NasTab) -
                     Box(contentAlignment = Alignment.TopEnd) {
                         TabIcon(t.icon, selected, color)
                         if (t == NasTab.UPDATES && pendingUpdates > 0) {
+                            // The badge has to be unmissable, the owner's word:
+                            // big, bright, ringed in the bar colour, riding
+                            // on the icon corner, widening into a pill when
+                            // the count grows.
                             Box(
-                                Modifier.padding(start = 14.dp).size(17.dp)
-                                    .background(NasColors.Red, CircleShape),
+                                Modifier.align(Alignment.TopEnd)
+                                    .offset(x = 10.dp, y = (-5).dp)
+                                    .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
+                                    .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                    .background(NasColors.Red, CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(pendingUpdates.toString(), color = Color.White,
-                                    fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    if (pendingUpdates > 99) "99+" else pendingUpdates.toString(),
+                                    color = Color.White,
+                                    fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold,
+                                )
                             }
                         }
                     }
