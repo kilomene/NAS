@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
-/** Premium iOS-style tab icons (kit v1.1, spec §14.1) — hand-drawn vector
+/** Premium iOS-style tab icons (kit v1.1, spec §14.1), hand-drawn vector
  *  glyphs: newspaper (Today), grid (Apps), download-circle (Updates),
  *  magnifier (Search). Outline at rest; solid-filled when selected.
  *  Emoji / unicode glyphs / basic shapes are a spec violation. */
