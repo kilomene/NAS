@@ -103,7 +103,7 @@ class Updater(private val context: Context, private val store: Store) {
         if (latest.encrypted) {
             if (!servedHash.equals(expectedServed, ignoreCase = true)) {
                 artifact.delete()
-                store.log("verify", pkg, "Artefact hash mismatch — download deleted, install stopped")
+                store.log("verify", pkg, "Artefact hash mismatch, download deleted, install stopped")
                 return FlowResult(FlowOutcome.FAILED, "Download didn't match the publisher's record. Update stopped.")
             }
         }
@@ -156,7 +156,7 @@ class Updater(private val context: Context, private val store: Store) {
                 store.log(if (isSecurity) "security" else "verify", pkg,
                     "Verification failed [${gate.check}]: ${gate.detail}")
                 return FlowResult(FlowOutcome.FAILED,
-                    if (isSecurity) "Update blocked — this build was not signed as expected. It was deleted and not installed."
+                    if (isSecurity) "Update blocked, this build was not signed as expected. It was deleted and not installed."
                     else "Verification failed: ${gate.detail}")
             }
             VerifyGate.Result.Pass -> {
@@ -201,7 +201,7 @@ class Updater(private val context: Context, private val store: Store) {
             } catch (e: Exception) { null }
             if (myVersion != null && myVersion >= pendingSelf) {
                 store.log("self-update", context.packageName,
-                    "Self-update succeeded — NAS is now at versionCode $myVersion", null, myVersion)
+                    "Self-update succeeded, NAS is now at versionCode $myVersion", null, myVersion)
                 Notifier.notify(context, "NAS updated", "NAS updated itself to the latest version")
             } else {
                 store.log("self-update", context.packageName,
