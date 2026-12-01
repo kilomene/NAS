@@ -29,6 +29,16 @@ class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private val exportPicker =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri != null) vm.exportBackupTo(uri)
+        }
+
+    private val importPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) vm.importBackupFrom(uri)
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = Store(this)
@@ -43,6 +53,8 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        vm.backupExportLauncher = { exportPicker.launch("nas-backup.json") }
+        vm.backupImportLauncher = { importPicker.launch(arrayOf("application/json")) }
         val openTab = intent?.getStringExtra(EXTRA_OPEN_TAB)
         setContent {
             val state by vm.state.collectAsState()
