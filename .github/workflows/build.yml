@@ -56,8 +56,8 @@ jobs:
           {
             "app": "NAS",
             "packageName": "com.novainc.nas",
-            "versionCode": 7,
-            "versionName": "2.0",
+            "versionCode": 8,
+            "versionName": "2.1",
             "buildType": "debug",
             "sha256": "$SHA",
             "sizeBytes": $SIZE,
