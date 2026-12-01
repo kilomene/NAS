@@ -186,6 +186,10 @@ class Updater(private val context: Context, private val store: Store) {
             store.log("install", pkg, "Could not start the install session")
             return FlowResult(FlowOutcome.FAILED, "Could not start installation")
         }
+        // NAS is the installer of its own updates from this moment, so it
+        // counts as NAS-managed even if the result receiver never runs
+        // (a self update kills this process before the receiver fires).
+        if (isSelf) store.saveManaged(pkg)
         store.log(if (isSelf) "self-update" else "install", pkg,
             "Install session committed for ${latest.versionName}" + if (silent) " (silent)" else "",
             view.installedVersionCode, latest.versionCode)
@@ -206,6 +210,7 @@ class Updater(private val context: Context, private val store: Store) {
                 ApkInfo.installed(context, context.packageName)?.versionCode
             } catch (e: Exception) { null }
             if (myVersion != null && myVersion >= pendingSelf) {
+                store.saveManaged(context.packageName)
                 store.log("self-update", context.packageName,
                     "Self-update succeeded, NAS is now at versionCode $myVersion", null, myVersion)
                 Notifier.notify(context, "NAS updated", "NAS updated itself to the latest version")
