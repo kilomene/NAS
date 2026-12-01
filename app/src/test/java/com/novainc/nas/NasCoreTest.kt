@@ -20,7 +20,7 @@ class NasCoreTest {
         javaClass.classLoader!!.getResource(name)!!.readText().trim()
 
     // ---------------- registry signature (fixture signed by the Python
-    // reference implementation — cross-language canonicalization proof) --
+    // reference implementation, cross-language canonicalization proof) --
     @Test
     fun registrySignatureVerifiesAgainstPythonFixture() {
         val json = resource("test-registry.json")
@@ -96,6 +96,65 @@ class NasCoreTest {
         assertEquals(AppStatus.UPDATE_AVAILABLE, v2.status)
     }
 
+    private fun build(versionCode: Long, buildType: String) = RegistryAppLatest(
+        versionCode = versionCode, versionName = "1.0", buildType = buildType,
+        apkUrl = "https://example.invalid/$buildType.apk", encrypted = false, encryption = null,
+        sizeBytes = 100, sha256 = "aa", artifactSha256 = null,
+        signerCertSha256 = "cc", minSdk = 26, publishedAt = "",
+        sourceCommit = null, changelog = "", forceUpdate = false, revoked = false,
+    )
+
+    private fun appWithTracks(releaseCode: Long?, debugCode: Long?) : RegistryApp {
+        val tracks = mutableMapOf<String, RegistryAppLatest>()
+        if (releaseCode != null) tracks["release"] = build(releaseCode, "release")
+        if (debugCode != null) tracks["debug"] = build(debugCode, "debug")
+        val latest = tracks["release"] ?: tracks["debug"]!!
+        return RegistryApp(
+            packageName = "com.example.app", displayName = "Example", developer = "Nova Inc",
+            description = "", iconUrl = null, screenshotUrls = emptyList(),
+            category = "Tools", channel = "stable",
+            latest = latest, history = emptyList(), tracks = tracks,
+        )
+    }
+
+    @Test
+    fun bothTracksInStoreSelectionPicksTheRightBuild() {
+        // The store carries release 10 and debug 12 at the same time.
+        val both = appWithTracks(releaseCode = 10, debugCode = 12)
+        // Owner on release 10 with release selected: up to date.
+        val vRel = StatusEngine.compute(both, 10, "release", "release", true)
+        assertEquals(AppStatus.UP_TO_DATE, vRel.status)
+        assertEquals(10L, vRel.build?.versionCode)
+        // Owner selects debug: the switch to the debug build is offered,
+        // and the offered build is the debug one, code 12.
+        val vDbg = StatusEngine.compute(both, 10, "release", "debug", true)
+        assertEquals(AppStatus.UPDATE_AVAILABLE, vDbg.status)
+        assertEquals(12L, vDbg.build?.versionCode)
+        assertEquals("debug", vDbg.build?.buildType)
+        // Owner on debug 12 with debug selected: up to date on that track
+        // even though its code is above the release track's.
+        val vDbg2 = StatusEngine.compute(both, 12, "debug", "debug", true)
+        assertEquals(AppStatus.UP_TO_DATE, vDbg2.status)
+    }
+
+    @Test
+    fun switchToLowerCodedTrackIsBlockedNotOffered() {
+        val both = appWithTracks(releaseCode = 10, debugCode = 12)
+        // Installed debug 12, owner selects release 10: Android refuses
+        // downgrades, so the state says so instead of offering the install.
+        val v = StatusEngine.compute(both, 12, "debug", "release", true)
+        assertEquals(AppStatus.DOWNGRADE_BLOCKED, v.status)
+        assertEquals(0, StatusEngine.pendingUpdateCount(listOf(v)))
+    }
+
+    @Test
+    fun unpublishedTrackOffersNothing() {
+        val debugOnly = appWithTracks(releaseCode = null, debugCode = 7)
+        val v = StatusEngine.compute(debugOnly, 5, "release", "release", true)
+        assertEquals(AppStatus.UP_TO_DATE, v.status)
+        assertEquals(null, v.build)
+    }
+
     @Test
     fun pendingCount() {
         val views = listOf(
@@ -168,7 +227,7 @@ class NasCoreTest {
     @Test
     fun specFloorRejectsTabControl() {
         // Signed or not, a spec naming a floor key must be rejected; here it
-        // fails at signature first — either way it is a Rejected, never Ok.
+        // fails at signature first, either way it is a Rejected, never Ok.
         val evil = """{"specVersion": 5, "tabs": [], "todayCards": [], "signature": {"alg": "Ed25519", "value": "AAAA"}}"""
         val r = SpecFloor.validateAndParse(evil, resource("test-pubkey.txt"), 0)
         assertTrue(r is SpecFloor.Check.Rejected)
