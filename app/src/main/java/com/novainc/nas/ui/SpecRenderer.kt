@@ -317,7 +317,8 @@ fun LazyListScope.renderBlocks(blocks: List<SpecBlock>, ctx: RenderCtx) {
                                     Text(v.app.displayName, fontSize = 12.5.sp, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis)
                                     Spacer(Modifier.height(5.dp))
-                                    NasPill(pillActionFor(v, ctx.state.downloads.containsKey(v.app.packageName))) { ctx.vm.onPill(v) }
+                                    NasPill(pillActionFor(v, ctx.state.downloads.containsKey(v.app.packageName)),
+                                        ctx.state.downloads[v.app.packageName]) { ctx.vm.onPill(v) }
                                 }
                             }
                         }
