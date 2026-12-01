@@ -47,7 +47,22 @@ data class RegistryApp(
     val channel: String,
     val latest: RegistryAppLatest,
     val history: List<RegistryHistoryEntry>,
-)
+    /** One current build per track ("release", "debug"), published side
+     *  by side since registry v12 (owner's order 2026-12-01: both builds
+     *  in the store at once, the user picks). Empty for registries from
+     *  before tracks existed; [buildFor] then synthesizes the single
+     *  track from [latest]. */
+    val tracks: Map<String, RegistryAppLatest> = emptyMap(),
+) {
+    /** The current build published on [track], or null when that track
+     *  is not in the store for this app. */
+    fun buildFor(track: String): RegistryAppLatest? =
+        (if (tracks.isNotEmpty()) tracks else mapOf(latest.buildType to latest))[track]
+
+    /** Tracks the store actually carries for this app, release first. */
+    val availableTracks: List<String>
+        get() = listOf("release", "debug").filter { buildFor(it) != null }
+}
 
 data class Registry(
     val registryVersion: Long,
@@ -58,6 +73,31 @@ data class Registry(
 )
 
 object RegistryParser {
+    private fun parseBuild(l: JsonObject): RegistryAppLatest {
+        val build = RegistryAppLatest(
+            versionCode = l.reqLong("versionCode"),
+            versionName = l.reqString("versionName"),
+            buildType = l.optString("buildType") ?: "release",
+            apkUrl = l.reqString("apkUrl"),
+            encrypted = l.optBool("encrypted") ?: false,
+            encryption = l.optString("encryption"),
+            sizeBytes = l.reqLong("sizeBytes"),
+            sha256 = l.reqString("sha256"),
+            artifactSha256 = l.optString("artifactSha256"),
+            signerCertSha256 = l.reqString("signerCertSha256"),
+            minSdk = l.optInt("minSdk") ?: 26,
+            publishedAt = l.optString("publishedAt") ?: "",
+            sourceCommit = l.optString("sourceCommit"),
+            changelog = l.optString("changelog") ?: "",
+            forceUpdate = l.optBool("forceUpdate") ?: false,
+            revoked = l.optBool("revoked") ?: false,
+        )
+        if (build.buildType != "release" && build.buildType != "debug") {
+            throw IllegalArgumentException("unknown buildType ${build.buildType}")
+        }
+        return build
+    }
+
     fun parse(json: String): Registry {
         val root = JsonParser.parseString(json).asJsonObject
         val version = root.reqLong("registryVersion")
@@ -67,26 +107,14 @@ object RegistryParser {
             val a = el.asJsonObject
             val l = a.getAsJsonObject("latest")
                 ?: throw IllegalArgumentException("app entry missing latest")
-            val latest = RegistryAppLatest(
-                versionCode = l.reqLong("versionCode"),
-                versionName = l.reqString("versionName"),
-                buildType = l.optString("buildType") ?: "release",
-                apkUrl = l.reqString("apkUrl"),
-                encrypted = l.optBool("encrypted") ?: false,
-                encryption = l.optString("encryption"),
-                sizeBytes = l.reqLong("sizeBytes"),
-                sha256 = l.reqString("sha256"),
-                artifactSha256 = l.optString("artifactSha256"),
-                signerCertSha256 = l.reqString("signerCertSha256"),
-                minSdk = l.optInt("minSdk") ?: 26,
-                publishedAt = l.optString("publishedAt") ?: "",
-                sourceCommit = l.optString("sourceCommit"),
-                changelog = l.optString("changelog") ?: "",
-                forceUpdate = l.optBool("forceUpdate") ?: false,
-                revoked = l.optBool("revoked") ?: false,
-            )
-            if (latest.buildType != "release" && latest.buildType != "debug") {
-                throw IllegalArgumentException("unknown buildType ${latest.buildType}")
+            val latest = parseBuild(l)
+            val tracks = mutableMapOf<String, RegistryAppLatest>()
+            val tObj = a.getAsJsonObject("tracks")
+            if (tObj != null) {
+                for (name in listOf("release", "debug")) {
+                    val tb = tObj.getAsJsonObject(name)
+                    if (tb != null) tracks[name] = parseBuild(tb)
+                }
             }
             val history = mutableListOf<RegistryHistoryEntry>()
             val hArr = a.getAsJsonArray("history") ?: JsonArray()
@@ -110,6 +138,7 @@ object RegistryParser {
                 channel = a.optString("channel") ?: "stable",
                 latest = latest,
                 history = history,
+                tracks = tracks,
             )
         }
         return Registry(
