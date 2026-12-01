@@ -36,7 +36,10 @@ class Updater(private val context: Context, private val store: Store) {
     }
 
     private fun defaultTrackFor(app: RegistryApp, installedTrack: String?): String =
-        installedTrack ?: app.latest.buildType
+        // Release is the standing default when the store carries it
+        // (owner's order 2026-12-01); an installed build keeps its own
+        // track until the owner picks the other one.
+        installedTrack ?: if (app.buildFor("release") != null) "release" else app.latest.buildType
 
     private fun installedTrackOf(app: RegistryApp, installed: ApkInfo.Info?): String? {
         // NAS records the track whenever it installs; for builds installed
@@ -66,7 +69,10 @@ class Updater(private val context: Context, private val store: Store) {
         onProgress: (Long, Long) -> Unit = { _, _ -> },
     ): FlowResult {
         val app = view.app
-        val latest = app.latest
+        // The flow acts on the build from the owner's selected track,
+        // never on the other track's build (owner's order 2026-12-01).
+        val latest = view.build
+            ?: return FlowResult(FlowOutcome.FAILED, "The ${view.selectedTrack} track is not published for this app")
         val pkg = app.packageName
         if (latest.revoked) {
             store.log("security", pkg, "Update blocked: this version has been revoked by the publisher")
@@ -86,7 +92,7 @@ class Updater(private val context: Context, private val store: Store) {
 
         // ---- download the artefact as served ----
         val dlDir = store.downloadDir()
-        val artifactName = "$pkg-${latest.versionCode}.bin"
+        val artifactName = "$pkg-${latest.versionCode}-${latest.buildType}.bin"
         val dl = downloader.download(latest.apkUrl, dlDir, artifactName, latest.sizeBytes, onProgress)
         val artifact = when (dl) {
             is Downloader.Result.Failed -> {
@@ -119,7 +125,7 @@ class Updater(private val context: Context, private val store: Store) {
             }
             apkFile = try {
                 val plain = AgeDecrypt.decrypt(artifact.readBytes(), identity)
-                val out = File(dlDir, "$pkg-${latest.versionCode}.apk")
+                val out = File(dlDir, "$pkg-${latest.versionCode}-${latest.buildType}.apk")
                 out.writeBytes(plain)
                 artifact.delete()
                 out
