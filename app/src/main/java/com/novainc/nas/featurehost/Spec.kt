@@ -333,7 +333,6 @@ object SpecFloor {
     "apps": [
       {"type": "largeTitle", "titleBind": "appsSectionTitle", "avatarAction": "openSettings"},
       {"type": "emptyNote", "bind": "views", "text": "The catalogue is empty right now."},
-      {"type": "collectionRow", "title": "Featured", "packages": ["com.novainc.nas", "com.novainc.agt", "com.nova.app", "com.phonepilot"]},
       {"type": "installedGroup", "titleBind": "appsMyAppsTitle"},
       {"type": "categoryGroups"}
     ],
