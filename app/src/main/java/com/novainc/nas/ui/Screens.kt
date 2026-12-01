@@ -66,6 +66,7 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
     val spec = state.spec
     var tabId by rememberSaveable { mutableStateOf(spec.tabs.firstOrNull()?.id ?: "today") }
     var routes by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
+    var dismissedOutcome by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(initialTab) {
         if (initialTab != null && spec.tabs.any { it.id == initialTab }) tabId = initialTab
@@ -135,18 +136,42 @@ fun NasApp(vm: NasViewModel, initialTab: String?) {
                     }
                 }
             }
-            state.error?.let { err ->
-                if (state.registry != null) {
-                    Box(
-                        Modifier.fillMaxWidth().padding(16.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFFFFF4E5))
-                            .padding(13.dp),
-                    ) {
-                        Text("$err, showing the catalogue from the last check.",
-                            color = Color(0xFF7A4A00), fontSize = 13.5.sp)
+            val outcome = state.lastOutcome
+            val showOutcome = outcome != null && outcome != dismissedOutcome
+            if ((state.error != null && state.registry != null) || showOutcome) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                state.error?.let { err ->
+                    if (state.registry != null) {
+                        Box(
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFFFFF4E5))
+                                .padding(13.dp),
+                        ) {
+                            Text("$err, showing the catalogue from the last check.",
+                                color = Color(0xFF7A4A00), fontSize = 13.5.sp)
+                        }
+                        if (showOutcome) Spacer(Modifier.height(10.dp))
                     }
                 }
+                // Every update flow ends with a verdict, and the owner sees
+                // it: a confirmation still owed, a failure and why, or a
+                // deferral. Until now these were written to state and
+                // never drawn, so a stalled update looked like nothing
+                // had happened at all.
+                if (showOutcome) {
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                            .clickable { dismissedOutcome = outcome }
+                            .padding(13.dp),
+                    ) {
+                        Text(outcome, fontSize = 13.5.sp, lineHeight = 18.sp)
+                    }
+                }
+            }
             }
         }
     }
