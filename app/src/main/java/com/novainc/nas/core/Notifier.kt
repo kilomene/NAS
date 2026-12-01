@@ -42,4 +42,33 @@ object Notifier {
             // POST_NOTIFICATIONS not granted, the in-app log still records it.
         }
     }
+
+    /** An action notification: tapping it runs [actionIntent]. This is the
+     *  guaranteed path for finishing an install that needs the owner's
+     *  confirmation while NAS is in the background, where starting the
+     *  system's confirmation activity directly is not reliable. */
+    fun notifyAction(context: Context, title: String, text: String, actionIntent: Intent, id: Int) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(
+                NotificationChannel("nas-updates-action", "Finish an update", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val pending = PendingIntent.getActivity(
+            context, id, actionIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val n = NotificationCompat.Builder(context, "nas-updates-action")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        try { nm.notify(id, n) } catch (e: SecurityException) {
+            // POST_NOTIFICATIONS not granted, the in-app log still records it.
+        }
+    }
 }
