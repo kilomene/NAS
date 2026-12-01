@@ -223,14 +223,51 @@ class NasCoreTest {
             is VerifyGate.Result.Pass)
     }
 
-    // ---------------- FeatureHost floor ----------------
+    // ---------------- FeatureHost grammar v2 ----------------
     @Test
-    fun specFloorRejectsTabControl() {
-        // Signed or not, a spec naming a floor key must be rejected; here it
-        // fails at signature first, either way it is a Rejected, never Ok.
+    fun specRejectsUnsignedSpec() {
+        // An unsigned or badly signed spec never parses, whatever it names.
         val evil = """{"specVersion": 5, "tabs": [], "todayCards": [], "signature": {"alg": "Ed25519", "value": "AAAA"}}"""
         val r = SpecFloor.validateAndParse(evil, resource("test-pubkey.txt"), 0)
         assertTrue(r is SpecFloor.Check.Rejected)
+    }
+
+    @Test
+    fun defaultSpecCarriesEveryScreen() {
+        val spec = SpecFloor.defaultSpec()
+        assertEquals(listOf("today", "apps", "updates", "search"), spec.tabs.map { it.id })
+        for (screen in listOf("today", "apps", "appPage", "updates", "search", "settings", "log", "history")) {
+            assertTrue("screen $screen missing blocks", spec.screen(screen).isNotEmpty())
+        }
+        val updatesTab = spec.tabs.first { it.id == "updates" }
+        assertEquals("pendingUpdates", updatesTab.badge)
+    }
+
+    @Test
+    fun specV2ParsesTabsAndScreens() {
+        val doc = """{"specVersion": 9, "tabs": [{"id": "today", "label": "Home", "icon": "today", "screen": "today"}], "screens": {"today": [{"type": "largeTitle", "title": "Home"}]}}"""
+        val spec = SpecFloor.parseUnchecked(doc)
+        assertEquals(9L, spec.specVersion)
+        assertEquals("Home", spec.tabs[0].label)
+        assertEquals("largeTitle", spec.screen("today")[0].type)
+        // A screen the spec does not redefine falls back to the default.
+        assertTrue(spec.screen("settings").isNotEmpty())
+    }
+
+    @Test
+    fun specRejectsUnknownBlockAndAction() {
+        try {
+            SpecFloor.parseUnchecked("""{"specVersion": 1, "screens": {"today": [{"type": "teleporter"}]}}""")
+            assertTrue("unknown block should have thrown", false)
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("unknown block"))
+        }
+        try {
+            SpecFloor.parseUnchecked("""{"specVersion": 1, "screens": {"today": [{"type": "largeTitle", "avatarAction": "selfDestruct"}]}}""")
+            assertTrue("unknown action should have thrown", false)
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("unknown action"))
+        }
     }
 
     // ---------------- age identity decoding ----------------
