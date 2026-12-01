@@ -39,11 +39,11 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
                             val r = updater.updateApp(view, userInitiated = false)
                             if (r.outcome == Updater.FlowOutcome.INSTALLED) {
                                 Notifier.notify(applicationContext, "Updated automatically",
-                                    "${view.app.displayName} updated to ${view.app.latest.versionName}")
+                                    "${view.app.displayName} updated to ${(view.build ?: view.app.latest).versionName}")
                             }
                         } else if (!notified) {
                             Notifier.notify(applicationContext, "Update available",
-                                "${view.app.displayName} ${view.app.latest.versionName} is ready in NAS")
+                                "${view.app.displayName} ${(view.build ?: view.app.latest).versionName} is ready in NAS")
                             notified = true
                         }
                     }
