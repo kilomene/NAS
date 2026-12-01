@@ -94,9 +94,11 @@ fun NasPill(action: PillAction, progress: Float?, onClick: () -> Unit) {
 
 fun pillActionFor(view: AppStateView, downloading: Boolean): PillAction = when {
     downloading -> PillAction.DOWNLOADING
-    view.status == AppStatus.NOT_INSTALLED -> PillAction.GET
+    view.status == AppStatus.NOT_INSTALLED && view.build != null -> PillAction.GET
     view.status == AppStatus.UPDATE_AVAILABLE -> PillAction.UPDATE
     view.status == AppStatus.REVOKED -> PillAction.NONE
+    view.status == AppStatus.DOWNGRADE_BLOCKED -> PillAction.NONE
+    view.status == AppStatus.NOT_INSTALLED -> PillAction.NONE
     else -> PillAction.OPEN
 }
 
@@ -208,13 +210,14 @@ fun AppRow(
 /** Short, human row subtitles, the way the App Store writes them.
  *  Management state lives on the app page, not shouted in every row. */
 fun statusLine(view: AppStateView): String {
-    val latest = view.app.latest
+    val latest = view.build ?: view.app.latest
     return when (view.status) {
         AppStatus.NOT_INSTALLED -> "${view.app.category} · ${formatSize(latest.sizeBytes)}"
         AppStatus.UPDATE_AVAILABLE -> "Version ${latest.versionName} · ${formatSize(latest.sizeBytes)}"
         AppStatus.UP_TO_DATE -> "${view.app.category} · Version ${latest.versionName}"
         AppStatus.AHEAD_OF_STORE -> "Newer build installed · ${view.installedVersionCode}"
         AppStatus.REVOKED -> "This version was revoked by the publisher"
+        AppStatus.DOWNGRADE_BLOCKED -> "Switching tracks needs an uninstall first"
     }
 }
 
