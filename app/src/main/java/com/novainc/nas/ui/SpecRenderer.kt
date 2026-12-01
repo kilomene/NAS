@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,11 +38,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.novainc.nas.core.AppStateView
 import com.novainc.nas.core.AppStatus
+import com.novainc.nas.core.DigestBuilder
 import com.novainc.nas.featurehost.SpecBlock
 import com.novainc.nas.featurehost.SpecFloor
 import com.novainc.nas.featurehost.StorefrontSpec
@@ -253,6 +256,101 @@ fun LazyListScope.renderBlocks(blocks: List<SpecBlock>, ctx: RenderCtx) {
                                     .padding(horizontal = 16.dp, vertical = 12.dp))
                         }
                         Spacer(Modifier.height(6.dp))
+                    }
+                }
+            }
+            "digestCard" -> {
+                val entries = DigestBuilder.build(ctx.vm.loadLog(), ctx.state.registry,
+                    System.currentTimeMillis(), block.int("limit", 5))
+                item { SectionHeader(block.str("title", "Updated This Week")) }
+                item {
+                    IosGroup {
+                        if (entries.isEmpty()) {
+                            Text("Nothing has updated in the last seven days yet. When an update lands, it shows here with what changed.",
+                                color = NasColors.Secondary, fontSize = 14.5.sp, lineHeight = 19.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                        } else {
+                            entries.forEachIndexed { i, e ->
+                                if (i > 0) Hairline(72.dp)
+                                Column(Modifier.fillMaxWidth()
+                                    .clickable { ctx.nav.onOpenAppPage(e.packageName) }
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Row(Modifier.fillMaxWidth(),
+                                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                                        Text(e.displayName, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
+                                        Text(SimpleDateFormat("EEE HH:mm", Locale.US).format(Date(e.at)),
+                                            color = NasColors.Secondary, fontSize = 13.sp)
+                                    }
+                                    Text("Updated to version ${e.versionName}",
+                                        color = NasColors.Secondary, fontSize = 13.5.sp)
+                                    if (e.changelogLine.isNotBlank()) {
+                                        Text(e.changelogLine, fontSize = 13.5.sp, lineHeight = 17.sp,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "collectionRow" -> {
+                val pkgs = block.strList("packages")
+                val category = block.strOrNull("category")
+                val views = ctx.state.views.filter { v ->
+                    (pkgs.isNotEmpty() && v.app.packageName in pkgs) ||
+                        (category != null && v.app.category == category)
+                }.sortedBy { if (pkgs.isNotEmpty()) pkgs.indexOf(it.app.packageName) else 0 }
+                if (views.isNotEmpty()) {
+                    item { SectionHeader(block.str("title", "Collection")) }
+                    item {
+                        LazyRow(
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            items(views, key = { it.app.packageName }) { v ->
+                                Column(
+                                    Modifier.width(84.dp).clickable { ctx.nav.onOpenAppPage(v.app.packageName) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    AppIcon(v.app.packageName, v.app.displayName, 60)
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(v.app.displayName, fontSize = 12.5.sp, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(5.dp))
+                                    NasPill(pillActionFor(v, ctx.state.downloads.containsKey(v.app.packageName))) { ctx.vm.onPill(v) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "queueList" -> {
+                val active = ctx.state.downloads
+                val waiting = ctx.state.views.filter { it.updateAvailable && !active.containsKey(it.app.packageName) }
+                if (active.isNotEmpty() || waiting.isNotEmpty()) {
+                    item { SectionHeader(block.str("title", "Update Queue")) }
+                    item {
+                        IosGroup {
+                            var first = true
+                            for ((pkg, frac) in active) {
+                                if (!first) Hairline(72.dp); first = false
+                                val v = ctx.state.views.firstOrNull { it.app.packageName == pkg }
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                                    Text(v?.app?.displayName ?: pkg, fontWeight = FontWeight.SemiBold, fontSize = 15.5.sp)
+                                    Text("${(frac * 100).toInt()}%", color = NasColors.Blue,
+                                        fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                }
+                            }
+                            for (v in waiting) {
+                                if (!first) Hairline(72.dp); first = false
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween) {
+                                    Text(v.app.displayName, fontSize = 15.5.sp)
+                                    Text("Waiting", color = NasColors.Secondary, fontSize = 14.5.sp)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -697,6 +795,30 @@ fun LazyListScope.renderScreenBlocks(block: SpecBlock, ctx: RenderCtx) {
                         fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                         color = if (exempt) NasColors.Green else NasColors.Blue)
                 }
+                Hairline()
+                val dlBytes = ctx.vm.downloadsBytes()
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 11.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Downloaded files", color = NasColors.Secondary, fontSize = 15.sp)
+                    Text(formatSize(dlBytes), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                }
+                if (dlBytes > 0) {
+                    Hairline()
+                    Text("Clear Downloaded Files", color = NasColors.Red, fontSize = 16.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { ctx.vm.clearDownloads() }
+                            .padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                Hairline()
+                Text("Export Backup", color = NasColors.Blue, fontSize = 16.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { ctx.vm.exportBackup() }
+                        .padding(horizontal = 16.dp, vertical = 12.dp))
+                Hairline()
+                Text("Import Backup", color = NasColors.Blue, fontSize = 16.sp,
+                    modifier = Modifier.fillMaxWidth().clickable { ctx.vm.importBackup() }
+                        .padding(horizontal = 16.dp, vertical = 12.dp))
             }
         }
         "aboutGroup" -> item {
@@ -754,9 +876,13 @@ fun HistoryScreenFromSpec(blocks: List<SpecBlock>, ctx: RenderCtx) {
     val view = ctx.appView ?: return
     val app = view.app
     val block = blocks.firstOrNull { it.type == "historyList" }
+    data class HRow(val versionName: String, val publishedAt: String, val changelog: String,
+                    val code: Long, val build: com.novainc.nas.store.RegistryAppLatest?)
     val entries = listOf(
-        Triple(app.latest.versionName, app.latest.publishedAt, app.latest.changelog),
-    ) + app.history.map { Triple(it.versionName, it.publishedAt, it.changelog) }
+        HRow(app.latest.versionName, app.latest.publishedAt, app.latest.changelog, app.latest.versionCode, app.latest),
+    ) + app.history.map { HRow(it.versionName, it.publishedAt, it.changelog, it.versionCode, it.build) }
+    val installedCode = view.installedVersionCode
+    val appCtx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(10.dp))
         Box(
@@ -773,14 +899,48 @@ fun HistoryScreenFromSpec(blocks: List<SpecBlock>, ctx: RenderCtx) {
             modifier = Modifier.padding(top = 10.dp, bottom = 2.dp))
         LazyColumn(Modifier.fillMaxSize()) {
             items(entries.size) { i ->
-                val (version, publishedAt, changelog) = entries[i]
+                val e = entries[i]
                 if (i > 0) {
                     Box(Modifier.fillMaxWidth().height(0.6.dp)
                         .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)))
                 }
-                HistoryEntry(version, publishedAt, changelog)
+                HistoryEntry(e.versionName, e.publishedAt, e.changelog)
+                // Rollback and direct build installs (owner's order
+                // 2026-12-01): any row whose full build the store
+                // carries can be installed from here. Going back to an
+                // older build starts with the system removal screen,
+                // because Android will not install a lower version code
+                // over a higher one.
+                if (e.build != null) {
+                    when {
+                        installedCode == null ->
+                            HistoryAction("Install this build") { ctx.vm.installBuild(app.packageName, e.code) }
+                        e.code == installedCode ->
+                            Text("Installed now", color = NasColors.Secondary, fontSize = 14.5.sp,
+                                modifier = Modifier.padding(bottom = 12.dp))
+                        e.code > installedCode ->
+                            HistoryAction("Update to this build") { ctx.vm.installBuild(app.packageName, e.code) }
+                        else ->
+                            HistoryAction("Go back to this build") {
+                                ctx.vm.startRollback(app.packageName, e.code)
+                                try {
+                                    appCtx.startActivity(
+                                        android.content.Intent(android.content.Intent.ACTION_DELETE,
+                                            android.net.Uri.parse("package:${app.packageName}"))
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (ex: Exception) { }
+                            }
+                    }
+                }
             }
             item { Spacer(Modifier.height(30.dp)) }
         }
     }
+}
+
+@Composable
+private fun HistoryAction(label: String, onClick: () -> Unit) {
+    Text(label, color = NasColors.Blue, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.clickable { onClick() }.padding(bottom = 12.dp, top = 2.dp))
 }
