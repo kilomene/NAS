@@ -34,6 +34,11 @@ data class RegistryHistoryEntry(
     val versionName: String,
     val publishedAt: String,
     val changelog: String,
+    /** The full build record, present when the publisher recorded the
+     *  whole build into history (rollback needs the artefact, its hash
+     *  and its signer, not just a name and a date). Null for the older
+     *  metadata only entries. */
+    val build: RegistryAppLatest? = null,
 )
 
 data class RegistryApp(
@@ -62,6 +67,18 @@ data class RegistryApp(
     /** Tracks the store actually carries for this app, release first. */
     val availableTracks: List<String>
         get() = listOf("release", "debug").filter { buildFor(it) != null }
+
+    /** Any installable build of this app at [versionCode]: the latest,
+     *  a track build, or a full history build (rollback). */
+    fun findBuild(versionCode: Long): RegistryAppLatest? {
+        if (latest.versionCode == versionCode) return latest
+        for (b in tracks.values) if (b.versionCode == versionCode) return b
+        for (h in history) {
+            val b = h.build
+            if (b != null && b.versionCode == versionCode) return b
+        }
+        return null
+    }
 }
 
 data class Registry(
@@ -125,6 +142,7 @@ object RegistryParser {
                     versionName = h.reqString("versionName"),
                     publishedAt = h.optString("publishedAt") ?: "",
                     changelog = h.optString("changelog") ?: "",
+                    build = if (h.has("apkUrl")) try { parseBuild(h) } catch (e: Exception) { null } else null,
                 )
             }
             apps += RegistryApp(
