@@ -99,14 +99,14 @@ object SpecGrammar {
         "largeTitle", "screenTitle", "backLink", "groupLabel", "sectionHeader",
         "noteText", "footerText", "emptyNote",
         // Today
-        "todayCards", "pendingUpdates",
+        "todayCards", "pendingUpdates", "digestCard", "collectionRow",
         // Apps
         "installedGroup", "categoryGroups",
         // App page
         "appHero", "statsStrip", "statusBanner", "whatsNew", "preview",
         "about", "information", "updateTrack",
         // Updates
-        "checkingRow", "upToDateHero", "pendingGroup", "recentUpdates",
+        "checkingRow", "upToDateHero", "pendingGroup", "recentUpdates", "queueList",
         // Search
         "searchField", "resultsGroup",
         // Settings
@@ -324,13 +324,16 @@ object SpecFloor {
     "today": [
       {"type": "largeTitle", "title": "Today", "subtitleBind": "date", "avatarAction": "openSettings"},
       {"type": "emptyNote", "bind": "views", "text": "No apps in the catalogue yet. When a build is published, it appears here."},
+      {"type": "digestCard", "title": "Updated This Week", "limit": 5},
       {"type": "todayCards"},
+      {"type": "collectionRow", "title": "The Nova Collection", "packages": ["com.novainc.nas", "com.novainc.agt", "com.nova.app", "com.phonepilot"]},
       {"type": "pendingUpdates", "title": "Updates Available", "limit": 3, "seeAllLabel": "See All Updates", "seeAllAction": "goUpdates"},
       {"type": "footerText", "bind": "todayFooter"}
     ],
     "apps": [
       {"type": "largeTitle", "titleBind": "appsSectionTitle", "avatarAction": "openSettings"},
       {"type": "emptyNote", "bind": "views", "text": "The catalogue is empty right now."},
+      {"type": "collectionRow", "title": "Featured", "packages": ["com.novainc.nas", "com.novainc.agt", "com.nova.app", "com.phonepilot"]},
       {"type": "installedGroup", "titleBind": "appsMyAppsTitle"},
       {"type": "categoryGroups"}
     ],
@@ -350,6 +353,7 @@ object SpecFloor {
     "updates": [
       {"type": "largeTitle", "title": "Updates", "avatarAction": "openSettings"},
       {"type": "checkingRow"},
+      {"type": "queueList", "title": "Update Queue"},
       {"type": "upToDateHero"},
       {"type": "pendingGroup", "title": "Pending Updates", "actionLabel": "Update All", "action": "updateAll"},
       {"type": "recentUpdates", "title": "Updated Recently", "limit": 8},
