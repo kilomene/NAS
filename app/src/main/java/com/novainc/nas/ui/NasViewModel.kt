@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.novainc.nas.core.ApkInfo
 import com.novainc.nas.core.AppStateView
+import com.novainc.nas.core.AppStatus
 import com.novainc.nas.core.Background
 import com.novainc.nas.core.Updater
 import com.novainc.nas.store.Registry
