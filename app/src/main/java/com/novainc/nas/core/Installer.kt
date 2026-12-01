@@ -79,10 +79,31 @@ class InstallResultReceiver : BroadcastReceiver() {
         val store = com.novainc.nas.store.Store(context)
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                // Hand the system's confirmation activity to the user.
+                // Hand the system's confirmation activity to the user. In
+                // the foreground the activity opens directly. In the
+                // background that start is not reliable on many phones,
+                // so the guaranteed path is an action notification whose
+                // tap opens the same confirmation. A session left waiting
+                // here with no visible path is an update that never lands.
                 val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                 if (confirm != null) {
-                    context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    val procInfo = android.app.ActivityManager.RunningAppProcessInfo()
+                    android.app.ActivityManager.getMyMemoryState(procInfo)
+                    val foreground = procInfo.importance ==
+                        android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+                    if (foreground) {
+                        try {
+                            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        } catch (e: Exception) {
+                            Notifier.notifyAction(context, "Finish updating",
+                                "Tap to confirm the install", confirm, (pkg ?: "nas").hashCode())
+                        }
+                    } else {
+                        Notifier.notifyAction(context, "Finish updating",
+                            "${pkg ?: "An app"} is ready to install, tap to confirm",
+                            confirm, (pkg ?: "nas").hashCode())
+                        store.log("install", pkg, "Update is waiting for your confirmation, tap the notification to finish it")
+                    }
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
