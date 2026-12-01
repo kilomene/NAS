@@ -9,6 +9,11 @@ enum class AppStatus {
     UPDATE_AVAILABLE,
     AHEAD_OF_STORE,
     REVOKED,
+    /** The owner picked the other track, but that build carries a lower
+     *  version code than the installed build. Android refuses downgrades,
+     *  so the switch can only happen after an uninstall. Surfaced plainly
+     *  instead of offering an install that would fail. */
+    DOWNGRADE_BLOCKED,
 }
 
 data class AppStateView(
@@ -20,6 +25,10 @@ data class AppStateView(
     val installedBuildType: String?,
     /** Owner-selected track for this app (spec §7.5). */
     val selectedTrack: String,
+    /** The store build on the selected track, or null when that track is
+     *  not published for this app. Every install and update acts on this
+     *  build, never on a build from the other track. */
+    val build: com.novainc.nas.store.RegistryAppLatest?,
 ) {
     val updateAvailable: Boolean get() = status == AppStatus.UPDATE_AVAILABLE
 }
@@ -44,24 +53,25 @@ object StatusEngine {
         selectedTrack: String,
         managedByNas: Boolean,
     ): AppStateView {
-        val latest = app.latest
+        // Both tracks live in the store at once (registry v12 onward);
+        // everything is judged against the build on the owner's selected
+        // track, and the other track's build is never offered in its place.
+        val build = app.buildFor(selectedTrack)
         val status = when {
-            latest.revoked -> AppStatus.REVOKED
+            build?.revoked == true -> AppStatus.REVOKED
             installedVersionCode == null -> AppStatus.NOT_INSTALLED
-            latest.buildType != selectedTrack -> {
-                // Registry is currently publishing the other track; the
-                // owner's selected track has no newer offer.
-                if (installedBuildType != null && installedBuildType != selectedTrack)
-                    AppStatus.UPDATE_AVAILABLE // owner picked a new track: offer the switch
-                else AppStatus.UP_TO_DATE
-            }
+            build == null -> AppStatus.UP_TO_DATE // selected track not published: nothing to offer
             installedBuildType != null && installedBuildType != selectedTrack ->
-                AppStatus.UPDATE_AVAILABLE // explicit track switch
-            installedVersionCode < latest.versionCode -> AppStatus.UPDATE_AVAILABLE
-            installedVersionCode > latest.versionCode -> AppStatus.AHEAD_OF_STORE
+                // Explicit track switch (the selection IS the action). A
+                // switch to a lower version code is one Android refuses,
+                // so it gets its own honest state instead of a dead offer.
+                if (build.versionCode >= installedVersionCode) AppStatus.UPDATE_AVAILABLE
+                else AppStatus.DOWNGRADE_BLOCKED
+            installedVersionCode < build.versionCode -> AppStatus.UPDATE_AVAILABLE
+            installedVersionCode > build.versionCode -> AppStatus.AHEAD_OF_STORE
             else -> AppStatus.UP_TO_DATE
         }
-        return AppStateView(app, status, installedVersionCode, managedByNas, installedBuildType, selectedTrack)
+        return AppStateView(app, status, installedVersionCode, managedByNas, installedBuildType, selectedTrack, build)
     }
 
     fun pendingUpdateCount(views: List<AppStateView>): Int =
