@@ -94,7 +94,7 @@ class NasViewModel(app: Application) : AndroidViewModel(app) {
 
     fun checkNow() {
         viewModelScope.launch {
-            _state.value = _state.value.copy(checking = true, error = null)
+            _state.value = _state.value.copy(checking = true, error = null, lastOutcome = null)
             when (val result = client.fetchAndCache()) {
                 is RegistryClient.FetchResult.Ok -> {
                     val views = updater.computeViews(result.registry)
