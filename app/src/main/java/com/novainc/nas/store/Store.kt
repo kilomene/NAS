@@ -33,6 +33,10 @@ class Store(context: Context) {
         var lastSpecVersion: Long = 0,
         var lastCheckedAt: Long = 0,
         var registrySource: String = "",
+        // A rollback the owner started: the app is being removed so the
+        // chosen older build can be installed in its place.
+        var pendingRollbackPackage: String? = null,
+        var pendingRollbackCode: Long = 0,
     )
 
     fun loadSettings(): Settings = synchronized(lock) {
@@ -94,6 +98,23 @@ class Store(context: Context) {
     fun saveManaged(packageName: String) = synchronized(lock) {
         val m = loadManaged(); m += packageName
         writeJson(File(dir, "managed.json"), m)
+    }
+
+    fun replaceManaged(m: Set<String>) = synchronized(lock) {
+        writeJson(File(dir, "managed.json"), m.toMutableSet())
+    }
+
+    fun replacePins(p: Map<String, String>) = synchronized(lock) {
+        writeJson(File(dir, "signer-pins.json"), p.toMutableMap())
+    }
+
+    /** Bytes held by downloaded artefacts (the storage view in Settings). */
+    fun downloadsBytes(): Long = synchronized(lock) {
+        downloadDir().walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    fun clearDownloads() = synchronized(lock) {
+        downloadDir().listFiles()?.forEach { it.deleteRecursively() }
     }
 
     // ---------- update log (§16: cap 200, security events never pruned) ----------
