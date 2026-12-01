@@ -423,7 +423,9 @@ private fun AppsScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenApp:
 @Composable
 private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Float?, vm: NasViewModel, spec: StorefrontSpec, onBack: () -> Unit) {
     val app = view.app
-    val latest = app.latest
+    // The page presents the build from the owner's selected track; the
+    // other track's build is one tap away in the Update track section.
+    val latest = view.build ?: app.latest
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var shotViewer by rememberSaveable { mutableStateOf<Int?>(null) }
     if (showHistory) {
@@ -483,6 +485,15 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                     .clip(RoundedCornerShape(14.dp)).background(Color(0xFFFDECEA)).padding(14.dp)) {
                     Text("This version was revoked by the publisher and will not be installed.",
                         color = Color(0xFF8B1A12), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (view.status == AppStatus.DOWNGRADE_BLOCKED) {
+            item {
+                Box(Modifier.fillMaxWidth().padding(top = 14.dp)
+                    .clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF4E5)).padding(14.dp)) {
+                    Text("The ${view.selectedTrack} build in the store carries a lower version number than the build on this phone, and Android cannot install a lower number over a higher one. To switch to the ${view.selectedTrack} track, uninstall the app first, then install it here.",
+                        color = Color(0xFF7A4A00), fontSize = 14.sp, lineHeight = 19.sp)
                 }
             }
         }
@@ -562,7 +573,14 @@ private fun AppPageScreen(view: AppStateView, downloading: Boolean, progress: Fl
                         selectedIndex = if (view.selectedTrack == "debug") 1 else 0,
                         onSelect = { idx -> vm.setTrack(app.packageName, if (idx == 1) "debug" else "release") },
                     )
-                    Text("Release and debug builds never overwrite each other automatically. This app currently publishes ${latest.buildType} builds.",
+                    val inStore = app.availableTracks.joinToString(" and ") { t ->
+                        "${t.replaceFirstChar { it.uppercase() }} ${app.buildFor(t)?.versionName ?: ""}".trim()
+                    }
+                    Text(
+                        if (view.build == null)
+                            "The ${view.selectedTrack} track is not published for this app yet. In the store: $inStore."
+                        else
+                            "In the store: $inStore. Updates follow the track you pick here, and the two tracks never overwrite each other on their own.",
                         color = NasColors.Secondary, fontSize = 12.5.sp, lineHeight = 17.sp,
                         modifier = Modifier.padding(top = 10.dp))
                 }
@@ -797,7 +815,7 @@ private fun UpdatesScreen(state: NasViewModel.UiState, vm: NasViewModel, onOpenA
                         Column {
                             AppRow(view, state.downloads.containsKey(view.app.packageName),
                                 state.downloads[view.app.packageName], vm::onPill) { onOpenApp(it.app.packageName) }
-                            Text(view.app.latest.changelog.ifBlank { "Improvements and fixes." },
+                            Text((view.build ?: view.app.latest).changelog.ifBlank { "Improvements and fixes." },
                                 color = NasColors.Secondary, fontSize = 13.5.sp, lineHeight = 18.sp,
                                 maxLines = 3,
                                 modifier = Modifier.padding(start = 88.dp, end = 16.dp, bottom = 11.dp))
