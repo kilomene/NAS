@@ -171,6 +171,117 @@ class NasViewModel(app: Application) : AndroidViewModel(app) {
         _state.value.registry?.let { reg ->
             _state.value = _state.value.copy(views = updater.computeViews(reg), settings = store.loadSettings())
         }
+        // Rollback reconciliation: the owner removed the app, or the
+        // chosen older build is now the installed one.
+        val s = store.loadSettings()
+        val pendingPkg = s.pendingRollbackPackage
+        if (pendingPkg != null) {
+            val view = _state.value.views.firstOrNull { it.app.packageName == pendingPkg }
+            when {
+                view?.installedVersionCode != null && view.installedVersionCode == s.pendingRollbackCode -> {
+                    val doneCode = s.pendingRollbackCode
+                    s.pendingRollbackPackage = null; s.pendingRollbackCode = 0
+                    store.saveSettings(s)
+                    store.log("install", pendingPkg, "Rollback complete, now on versionCode $doneCode")
+                    _state.value = _state.value.copy(settings = s,
+                        lastOutcome = "${view.app.displayName} is back on the build you picked.")
+                }
+                view?.installedVersionCode == null && view != null -> {
+                    _state.value = _state.value.copy(
+                        lastOutcome = "${view.app.displayName} was removed. Open its Version History and tap Install on the build you picked to finish going back.")
+                }
+            }
+        }
+    }
+
+    /** Installs one specific build of an app: a track build or a full
+     *  history build (rollback). The whole verify gate applies exactly
+     *  as for an update; the target being old weakens nothing. */
+    fun installBuild(packageName: String, versionCode: Long) {
+        val registry = _state.value.registry ?: return
+        val appEntry = registry.apps.firstOrNull { it.packageName == packageName } ?: return
+        val build = appEntry.findBuild(versionCode) ?: return
+        val current = _state.value.views.firstOrNull { it.app.packageName == packageName }
+        val view = AppStateView(
+            app = appEntry,
+            status = current?.status ?: AppStatus.NOT_INSTALLED,
+            installedVersionCode = current?.installedVersionCode,
+            managedByNas = true,
+            installedBuildType = current?.installedBuildType,
+            selectedTrack = build.buildType,
+            build = build,
+        )
+        viewModelScope.launch { runUpdate(view, userInitiated = true) }
+    }
+
+    /** Starts a rollback to an older build. Android refuses to install
+     *  a lower version code over a higher one, so the honest path is:
+     *  remember the target, remove the app (the system screen does
+     *  that part, fired by the history screen right after this call),
+     *  then install the chosen build into the empty place. */
+    fun startRollback(packageName: String, versionCode: Long) {
+        val s = store.loadSettings()
+        s.pendingRollbackPackage = packageName
+        s.pendingRollbackCode = versionCode
+        store.saveSettings(s)
+        _state.value = _state.value.copy(settings = s,
+            lastOutcome = "Going back starts with removing the app, and its data goes with it. After the removal, open Version History and tap Install on the build you picked.")
+    }
+
+    // ---------- storage (Settings) ----------
+
+    fun downloadsBytes(): Long = store.downloadsBytes()
+
+    fun clearDownloads() {
+        if (_state.value.downloads.isNotEmpty()) return
+        store.clearDownloads()
+        refreshViews()
+        _state.value = _state.value.copy(lastOutcome = "Downloaded files cleared.")
+    }
+
+    // ---------- backup and restore (Settings) ----------
+    // The pickers live in MainActivity (activity results belong to the
+    // activity); the store screens call exportBackup and importBackup.
+
+    var backupExportLauncher: (() -> Unit)? = null
+    var backupImportLauncher: (() -> Unit)? = null
+
+    fun exportBackup() { backupExportLauncher?.invoke() }
+    fun importBackup() { backupImportLauncher?.invoke() }
+
+    fun exportBackupTo(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val text = com.novainc.nas.core.BackupCodec.encode(
+                store.loadSettings(), store.loadManaged(), store.loadPins(), System.currentTimeMillis())
+            val ok = try {
+                getApplication<Application>().contentResolver.openOutputStream(uri)
+                    ?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                true
+            } catch (e: Exception) { false }
+            _state.value = _state.value.copy(lastOutcome = if (ok)
+                "Backup saved. It holds your settings, track choices and app list."
+            else "The backup could not be written there.")
+        }
+    }
+
+    fun importBackupFrom(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val backup = try {
+                val text = getApplication<Application>().contentResolver.openInputStream(uri)
+                    ?.bufferedReader()?.readText()
+                text?.let { com.novainc.nas.core.BackupCodec.decode(it) }
+            } catch (e: Exception) { null }
+            if (backup == null) {
+                _state.value = _state.value.copy(lastOutcome = "That file is not a NAS backup.")
+                return@launch
+            }
+            store.saveSettings(backup.settings)
+            store.replaceManaged(backup.managed)
+            store.replacePins(backup.pins)
+            _state.value = _state.value.copy(settings = backup.settings,
+                lastOutcome = "Backup restored. Your settings, track choices and app list are back.")
+            checkNow()
+        }
     }
 
     // ---------- settings ----------
