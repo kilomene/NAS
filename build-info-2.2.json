@@ -1,0 +1,12 @@
+{
+  "app": "NAS",
+  "packageName": "com.novainc.nas",
+  "versionCode": 9,
+  "versionName": "2.2",
+  "buildType": "debug",
+  "sha256": "f3aabdfb271f7c3d16669eb8c1c14fb020b18eb576ecac5dc27d10e1d87ee12e",
+  "sizeBytes": 14662460,
+  "sourceCommit": "cb35ba3dc96cc276098639a0795a93af73e5fe0c",
+  "builtAt": "2026-12-01T18:56:16Z",
+  "signerCertSha256": "0ccb88b58f479af3aff46b7b51a20c6dc54b933fab9feb7008b23df5c9196eae"
+}
