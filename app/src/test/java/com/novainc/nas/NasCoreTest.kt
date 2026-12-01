@@ -80,6 +80,25 @@ class NasCoreTest {
     }
 
     @Test
+    fun pillSettlesAfterACompletedUpdate() {
+        // The owner's repeat report: an update completes and the UPDATE
+        // button must be gone. Equal codes on the selected track settle
+        // to UP_TO_DATE with an OPEN pill, never UPDATE, and a phone that
+        // is ahead of the store gets OPEN too.
+        val settled = StatusEngine.compute(app(10), 10, "release", "release", true)
+        assertEquals(AppStatus.UP_TO_DATE, settled.status)
+        assertEquals(0, StatusEngine.pendingUpdateCount(listOf(settled)))
+        assertEquals(com.novainc.nas.ui.PillAction.OPEN,
+            com.novainc.nas.ui.pillActionFor(settled, false))
+        val ahead = StatusEngine.compute(app(10), 11, "release", "release", true)
+        assertEquals(com.novainc.nas.ui.PillAction.OPEN,
+            com.novainc.nas.ui.pillActionFor(ahead, false))
+        val pending = StatusEngine.compute(app(10), 9, "release", "release", true)
+        assertEquals(com.novainc.nas.ui.PillAction.UPDATE,
+            com.novainc.nas.ui.pillActionFor(pending, false))
+    }
+
+    @Test
     fun statusRevokedWins() {
         assertEquals(AppStatus.REVOKED,
             StatusEngine.compute(app(10, revoked = true), 9, "release", "release", true).status)
