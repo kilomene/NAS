@@ -672,6 +672,31 @@ fun LazyListScope.renderScreenBlocks(block: SpecBlock, ctx: RenderCtx) {
                 Text("Check for Updates", color = NasColors.Blue, fontSize = 16.sp,
                     modifier = Modifier.fillMaxWidth().clickable { ctx.vm.checkNow() }
                         .padding(horizontal = 16.dp, vertical = 12.dp))
+                Hairline()
+                val appCtx = androidx.compose.ui.platform.LocalContext.current
+                val pm = appCtx.getSystemService(android.os.PowerManager::class.java)
+                val exempt = pm?.isIgnoringBatteryOptimizations(appCtx.packageName) == true
+                Row(
+                    Modifier.fillMaxWidth()
+                        .then(if (exempt) Modifier else Modifier.clickable {
+                            try {
+                                appCtx.startActivity(
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                        android.net.Uri.parse("package:${appCtx.packageName}"),
+                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (e: Exception) { }
+                        })
+                        .padding(horizontal = 16.dp, vertical = 11.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Background updates", color = NasColors.Secondary, fontSize = 15.sp)
+                    Text(if (exempt) "Allowed" else "Restricted, tap to allow",
+                        fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                        color = if (exempt) NasColors.Green else NasColors.Blue)
+                }
             }
         }
         "aboutGroup" -> item {
