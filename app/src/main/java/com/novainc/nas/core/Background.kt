@@ -79,7 +79,7 @@ object Background {
             )
             .build()
         WorkManager.getInstance(context)
-            .enqueueUniqueWork("nas-immediate-check", androidx.work.ExistingWorkPolicy.KEEP, request)
+            .enqueueUniqueWork("nas-immediate-check", androidx.work.ExistingWorkPolicy.REPLACE, request)
     }
 }
 
