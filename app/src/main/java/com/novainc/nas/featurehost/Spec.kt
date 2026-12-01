@@ -165,14 +165,22 @@ object SpecFloor {
         return parseSpec(root, version, json, defaultSpec())
     }
 
-    /** Parse without a signature check. Used for the built in default
-     *  spec only; remote specs always go through [validateAndParse]. */
+    /** Parse without a signature check, with the same fallback merge
+     *  [validateAndParse] applies: screens and tabs the document does
+     *  not redefine come from the built in default spec. Used for the
+     *  built in default itself and in tests; remote specs always go
+     *  through [validateAndParse]. */
     fun parseUnchecked(json: String): StorefrontSpec {
+        val defaults = rawParse(DEFAULT_SPEC_JSON, null)
+        return rawParse(json, defaults)
+    }
+
+    private fun rawParse(json: String, defaults: StorefrontSpec?): StorefrontSpec {
         val root = JsonParser.parseString(json).asJsonObject
         val version = root.get("specVersion")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0
-        return when (val r = parseSpec(root, version, json, null)) {
+        return when (val r = parseSpec(root, version, json, defaults)) {
             is Check.Ok -> r.spec
-            is Check.Rejected -> throw IllegalStateException("built in spec invalid: ${r.reason}")
+            is Check.Rejected -> throw IllegalStateException("spec invalid: ${r.reason}")
         }
     }
 
