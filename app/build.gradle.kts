@@ -13,8 +13,8 @@ android {
         applicationId = "com.novainc.nas"
         minSdk = 26
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.1"
+        versionCode = 9
+        versionName = "2.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Registry signing public key (Ed25519, base64 raw) — pinned trust
         // root for the catalogue. The private key never ships.
