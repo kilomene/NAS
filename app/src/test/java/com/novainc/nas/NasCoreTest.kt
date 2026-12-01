@@ -6,6 +6,7 @@ import com.novainc.nas.core.StatusEngine
 import com.novainc.nas.core.VerifyGate
 import com.novainc.nas.store.RegistryApp
 import com.novainc.nas.store.RegistryAppLatest
+import com.novainc.nas.store.Store
 import com.novainc.nas.store.RegistryParser
 import com.novainc.nas.store.RegistryVerifier
 import com.novainc.nas.featurehost.SpecFloor
@@ -96,6 +97,69 @@ class NasCoreTest {
         val pending = StatusEngine.compute(app(10), 9, "release", "release", true)
         assertEquals(com.novainc.nas.ui.PillAction.UPDATE,
             com.novainc.nas.ui.pillActionFor(pending, false))
+    }
+
+    @Test
+    fun findBuildResolvesLatestTracksAndHistory() {
+        val histBuild = build(5, "debug")
+        val withHistory = appWithTracks(10, 9).copy(history = listOf(
+            com.novainc.nas.store.RegistryHistoryEntry(5, "0.9", "", "old notes", histBuild),
+            com.novainc.nas.store.RegistryHistoryEntry(4, "0.8", "", "older", null),
+        ))
+        assertEquals(10L, withHistory.findBuild(10)?.versionCode)
+        assertEquals(9L, withHistory.findBuild(9)?.versionCode)
+        assertEquals(5L, withHistory.findBuild(5)?.versionCode)
+        assertEquals(null, withHistory.findBuild(4))
+        assertEquals(null, withHistory.findBuild(77))
+    }
+
+    @Test
+    fun historyParsesFullBuildWhenPresent() {
+        val json = """{"registryVersion": 3, "apps": [{"packageName": "com.example.app", "displayName": "Example",
+          "latest": {"versionCode": 10, "versionName": "1.0", "buildType": "release", "apkUrl": "https://example.invalid/a.apk", "sizeBytes": 100, "sha256": "aa", "signerCertSha256": "cc"},
+          "history": [
+            {"versionCode": 9, "versionName": "0.9", "publishedAt": "2026-01-01", "changelog": "old", "buildType": "release", "apkUrl": "https://example.invalid/old.apk", "sizeBytes": 90, "sha256": "bb", "signerCertSha256": "cc"},
+            {"versionCode": 8, "versionName": "0.8", "publishedAt": "2025-12-01", "changelog": "older"}
+          ]}]}"""
+        val reg = RegistryParser.parse(json)
+        val h = reg.apps[0].history
+        assertEquals(2, h.size)
+        assertEquals("https://example.invalid/old.apk", h[0].build?.apkUrl)
+        assertEquals(null, h[1].build)
+    }
+
+    @Test
+    fun digestPairsSuccessWithItsFlowInsideTheWeek() {
+        val now = 1_800_000_000_000L
+        val reg = com.novainc.nas.store.Registry(3, "", "test", listOf(app(10)), "")
+        val events = listOf(
+            Store.LogEvent(now - 3_600_000, "install", "com.example.app", "Installed successfully"),
+            Store.LogEvent(now - 3_700_000, "check", "com.example.app", "Update flow started for 1.0 (10), release track", 9, 10),
+            Store.LogEvent(now - 9L * 24 * 3600 * 1000, "install", "com.example.app", "Installed successfully"),
+        )
+        val digest = com.novainc.nas.core.DigestBuilder.build(events, reg, now)
+        assertEquals(1, digest.size)
+        assertEquals("Example", digest[0].displayName)
+        assertEquals("1.0", digest[0].versionName)
+    }
+
+    @Test
+    fun backupRoundTripPreservesChoicesAndRejectsForeignFiles() {
+        val settings = Store.Settings()
+        settings.theme = "dark"; settings.wifiOnly = false
+        settings.perAppTrack["com.example.app"] = "debug"
+        settings.lastRegistryVersion = 44
+        val encoded = com.novainc.nas.core.BackupCodec.encode(
+            settings, setOf("com.example.app"), mapOf("com.example.app" to "cc"), 123L)
+        val back = com.novainc.nas.core.BackupCodec.decode(encoded)!!
+        assertEquals("dark", back.settings.theme)
+        assertEquals(false, back.settings.wifiOnly)
+        assertEquals("debug", back.settings.perAppTrack["com.example.app"])
+        assertEquals(0L, back.settings.lastRegistryVersion)
+        assertEquals(setOf("com.example.app"), back.managed)
+        assertEquals("cc", back.pins["com.example.app"])
+        assertEquals(null, com.novainc.nas.core.BackupCodec.decode("""{"kind": "something-else"}"""))
+        assertEquals(null, com.novainc.nas.core.BackupCodec.decode("not json"))
     }
 
     @Test
