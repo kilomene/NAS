@@ -93,15 +93,31 @@ class Updater(private val context: Context, private val store: Store) {
         // ---- download the artefact as served ----
         val dlDir = store.downloadDir()
         val artifactName = "$pkg-${latest.versionCode}-${latest.buildType}.bin"
-        val dl = downloader.download(latest.apkUrl, dlDir, artifactName, latest.sizeBytes, onProgress)
+        DownloadControl.clear(pkg)
+        DownloadNotifier.begin(context, pkg, app.displayName)
+        val dl = downloader.download(
+            latest.apkUrl, dlDir, artifactName, latest.sizeBytes,
+            { d, t ->
+                onProgress(d, t)
+                DownloadNotifier.progress(context, pkg, app.displayName, d, t)
+            },
+            { DownloadControl.isCancelled(pkg) },
+        )
         val artifact = when (dl) {
+            is Downloader.Result.Cancelled -> {
+                DownloadNotifier.finish(context, pkg)
+                store.log("download", pkg, "Download cancelled by the owner; the partial file is kept for resume")
+                return FlowResult(FlowOutcome.SKIPPED, "Download cancelled")
+            }
             is Downloader.Result.Failed -> {
+                DownloadNotifier.failed(context, pkg, app.displayName, dl.reason)
                 store.log("download", pkg, dl.reason)
                 return FlowResult(FlowOutcome.FAILED, dl.reason)
             }
             is Downloader.Result.Done -> dl.file
         }
         store.log("download", pkg, "Downloaded ${latest.sizeBytes} bytes")
+        DownloadNotifier.phase(context, pkg, app.displayName, "Verifying")
 
         // ---- artefact hash (the bytes as served) ----
         val servedHash = VerifyGate.sha256Hex(artifact)
@@ -109,6 +125,7 @@ class Updater(private val context: Context, private val store: Store) {
         if (latest.encrypted) {
             if (!servedHash.equals(expectedServed, ignoreCase = true)) {
                 artifact.delete()
+                DownloadNotifier.failed(context, pkg, app.displayName, "Download did not match the publisher record")
                 store.log("verify", pkg, "Artefact hash mismatch, download deleted, install stopped")
                 return FlowResult(FlowOutcome.FAILED, "Download didn't match the publisher's record. Update stopped.")
             }
@@ -120,6 +137,7 @@ class Updater(private val context: Context, private val store: Store) {
             val identity = store.loadAgeIdentity()
             if (identity == null) {
                 artifact.delete()
+                DownloadNotifier.failed(context, pkg, app.displayName, "Decryption key not set up on this device")
                 store.log("verify", pkg, "Encrypted build but no decryption key is set up on this device")
                 return FlowResult(FlowOutcome.FAILED, "Decryption key not set up on this device")
             }
@@ -131,6 +149,7 @@ class Updater(private val context: Context, private val store: Store) {
                 out
             } catch (e: Exception) {
                 artifact.delete()
+                DownloadNotifier.failed(context, pkg, app.displayName, "Could not decrypt this build")
                 store.log("verify", pkg, "Decryption failed: ${e.message}")
                 return FlowResult(FlowOutcome.FAILED, "Could not decrypt this build. Update stopped.")
             }
@@ -158,6 +177,7 @@ class Updater(private val context: Context, private val store: Store) {
         when (gate) {
             is VerifyGate.Result.Fail -> {
                 apkFile.delete()
+                DownloadNotifier.failed(context, pkg, app.displayName, "Verification failed: ${gate.detail}")
                 val isSecurity = gate.check.startsWith("signer")
                 store.log(if (isSecurity) "security" else "verify", pkg,
                     "Verification failed [${gate.check}]: ${gate.detail}")
@@ -179,10 +199,12 @@ class Updater(private val context: Context, private val store: Store) {
         if (isSelf) store.savePendingSelfUpdate(latest.versionCode)
         val silent = Installer.canRequestSilent(context, pkg, view.managedByNas) && !userInitiated ||
             (isSelf && Installer.canRequestSilent(context, pkg, true) && !userInitiated)
+        DownloadNotifier.phase(context, pkg, app.displayName, "Installing")
         val ok = Installer.install(context, apkFile, pkg, silent)
         if (!ok) {
             if (isSelf) store.clearPendingSelfUpdate()
             apkFile.delete()
+            DownloadNotifier.failed(context, pkg, app.displayName, "Could not start installation")
             store.log("install", pkg, "Could not start the install session")
             return FlowResult(FlowOutcome.FAILED, "Could not start installation")
         }
@@ -195,6 +217,7 @@ class Updater(private val context: Context, private val store: Store) {
             view.installedVersionCode, latest.versionCode)
         // The artefact is consumed by the session copy; delete our file.
         apkFile.delete()
+        DownloadNotifier.finish(context, pkg)
         return FlowResult(
             if (silent) FlowOutcome.INSTALLED else FlowOutcome.NEEDS_USER,
             if (silent) "Updating in the background" else "Confirm the installation to finish",

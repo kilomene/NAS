@@ -40,6 +40,10 @@
             android:name=".core.GuardianRestartReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".core.DownloadControlReceiver"
+            android:exported="false" />
+
         <service
             android:name=".core.NasMessagingService"
             android:exported="false">

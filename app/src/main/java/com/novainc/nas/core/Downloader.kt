@@ -20,7 +20,10 @@ class Downloader {
     sealed class Result {
         data class Done(val file: File) : Result()
         data class Failed(val reason: String) : Result()
+        object Cancelled : Result()
     }
+
+    private class CancelledException : Exception("cancelled")
 
     suspend fun download(
         url: String,
@@ -28,6 +31,7 @@ class Downloader {
         fileName: String,
         expectedSize: Long,
         onProgress: (downloaded: Long, total: Long) -> Unit,
+        isCancelled: () -> Boolean = { false },
     ): Result = withContext(Dispatchers.IO) {
         destDir.mkdirs()
         val part = File(destDir, "$fileName.part")
@@ -61,6 +65,7 @@ class Downloader {
                         var downloaded = if (append) existing else 0L
                         body.byteStream().use { input ->
                             while (true) {
+                                if (isCancelled()) throw CancelledException()
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 raf.write(buf, 0, n)
@@ -76,6 +81,9 @@ class Downloader {
                 }
                 part.renameTo(final)
                 return@withContext Result.Done(final)
+            } catch (e: CancelledException) {
+                // The partial file stays: a later attempt resumes from it.
+                return@withContext Result.Cancelled
             } catch (e: Exception) {
                 lastError = e.message ?: e.javaClass.simpleName
                 if (attempt < 3) {

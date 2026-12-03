@@ -327,6 +327,32 @@ class NasCoreTest {
     }
 
     @Test
+    fun progressTextMaths() {
+        assertEquals(0, com.novainc.nas.core.ProgressText.percent(0, 100))
+        assertEquals(50, com.novainc.nas.core.ProgressText.percent(50, 100))
+        assertEquals(100, com.novainc.nas.core.ProgressText.percent(150, 100))
+        assertEquals(0, com.novainc.nas.core.ProgressText.percent(10, 0))
+        assertEquals(50L, com.novainc.nas.core.ProgressText.etaSeconds(50, 100, 1.0))
+        assertEquals(null, com.novainc.nas.core.ProgressText.etaSeconds(100, 100, 1.0))
+        assertEquals(null, com.novainc.nas.core.ProgressText.etaSeconds(10, 100, 0.0))
+        assertEquals("almost done", com.novainc.nas.core.ProgressText.etaLabel(3))
+        assertEquals("about 30 sec left", com.novainc.nas.core.ProgressText.etaLabel(30))
+        assertEquals("about 2 min left", com.novainc.nas.core.ProgressText.etaLabel(61))
+        assertEquals("500 B", com.novainc.nas.core.ProgressText.sizeLabel(500))
+        assertEquals("2.0 MB", com.novainc.nas.core.ProgressText.sizeLabel(2_000_000))
+    }
+
+    @Test
+    fun downloadControlFlags() {
+        com.novainc.nas.core.DownloadControl.clear("com.example.a")
+        assertTrue(!com.novainc.nas.core.DownloadControl.isCancelled("com.example.a"))
+        com.novainc.nas.core.DownloadControl.cancel("com.example.a")
+        assertTrue(com.novainc.nas.core.DownloadControl.isCancelled("com.example.a"))
+        com.novainc.nas.core.DownloadControl.clear("com.example.a")
+        assertTrue(!com.novainc.nas.core.DownloadControl.isCancelled("com.example.a"))
+    }
+
+    @Test
     fun guardianPlanRestartsOnlyWhenEnabledAndNotStopped() {
         assertTrue(com.novainc.nas.core.GuardianPlan.shouldRestart(enabled = true, stopRequested = false))
         assertTrue(!com.novainc.nas.core.GuardianPlan.shouldRestart(enabled = false, stopRequested = false))

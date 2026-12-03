@@ -12,6 +12,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.novainc.nas.store.RegistryClient
 import com.novainc.nas.store.Store
+import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.TimeUnit
 
 /** Background update checks (spec §18): WorkManager periodic (~6h) as the
@@ -40,23 +43,43 @@ object CheckEngine {
                 is RegistryClient.FetchResult.Ok -> {
                     val updater = Updater(context, store)
                     val views = updater.computeViews(fetch.registry)
-                    var notified = false
-                    for (view in views) {
-                        if (!view.updateAvailable) continue
-                        val auto = view.managedByNas && store.autoUpdateFor(view.app.packageName)
-                        if (auto) {
-                            val r = updater.updateApp(view, userInitiated = false)
-                            if (r.outcome == Updater.FlowOutcome.INSTALLED) {
-                                Notifier.notify(context, "Updated automatically",
-                                    "${view.app.displayName} updated to ${(view.build ?: view.app.latest).versionName}")
+                    val pending = views.filter { it.updateAvailable }
+                    val autoViews = pending.filter { it.managedByNas && store.autoUpdateFor(it.app.packageName) }
+                    val manualViews = pending.filter { !(it.managedByNas && store.autoUpdateFor(it.app.packageName)) }
+                    if (manualViews.isNotEmpty()) {
+                        val first = manualViews.first()
+                        Notifier.notify(context, "Update available",
+                            "${first.app.displayName} ${(first.build ?: first.app.latest).versionName} is ready in NAS")
+                    }
+                    // Automatic updates run two at a time, the Play
+                    // Store batch shape. NAS itself always goes last
+                    // and alone: its install restarts the store.
+                    val selfPkg = context.packageName
+                    val others = autoViews.filter { it.app.packageName != selfPkg }
+                    val self = autoViews.filter { it.app.packageName == selfPkg }
+                    kotlinx.coroutines.coroutineScope {
+                        val gate = Semaphore(2)
+                        val jobs = others.map { view ->
+                            async {
+                                gate.withPermit {
+                                    val r = updater.updateApp(view, userInitiated = false)
+                                    if (r.outcome == Updater.FlowOutcome.INSTALLED) {
+                                        Notifier.notify(context, "Updated automatically",
+                                            "${view.app.displayName} updated to ${(view.build ?: view.app.latest).versionName}")
+                                    }
+                                }
                             }
-                        } else if (!notified) {
-                            Notifier.notify(context, "Update available",
-                                "${view.app.displayName} ${(view.build ?: view.app.latest).versionName} is ready in NAS")
-                            notified = true
+                        }
+                        jobs.forEach { it.await() }
+                    }
+                    for (view in self) {
+                        val r = updater.updateApp(view, userInitiated = false)
+                        if (r.outcome == Updater.FlowOutcome.INSTALLED) {
+                            Notifier.notify(context, "Updated automatically",
+                                "${view.app.displayName} updated to ${(view.build ?: view.app.latest).versionName}")
                         }
                     }
-                    store.log("check", null, "Background check complete: ${views.count { it.updateAvailable }} update(s) pending")
+                    store.log("check", null, "Background check complete: ${pending.size} update(s) pending")
                     true
                 }
             }

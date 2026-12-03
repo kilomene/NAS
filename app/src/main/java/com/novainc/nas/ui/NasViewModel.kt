@@ -16,7 +16,10 @@ import com.novainc.nas.store.RegistryClient
 import com.novainc.nas.store.Store
 import com.novainc.nas.featurehost.SpecFloor
 import com.novainc.nas.featurehost.StorefrontSpec
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -38,6 +41,7 @@ class NasViewModel(app: Application) : AndroidViewModel(app) {
         val lastOutcome: String? = null,
     )
 
+    private val stateLock = Any()
     private val _state = MutableStateFlow(UiState(settings = store.loadSettings()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
@@ -134,29 +138,48 @@ class NasViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateAll() {
         viewModelScope.launch {
-            for (view in _state.value.views) {
-                if (view.updateAvailable) runUpdate(view, userInitiated = true)
+            val pending = _state.value.views.filter { it.updateAvailable }
+            val selfPkg = getApplication<Application>().packageName
+            val others = pending.filter { it.app.packageName != selfPkg }
+            val self = pending.filter { it.app.packageName == selfPkg }
+            // Two at a time, the Play Store batch shape; NAS itself
+            // goes last and alone because its install restarts it.
+            kotlinx.coroutines.coroutineScope {
+                val gate = Semaphore(2)
+                val jobs = others.map { view ->
+                    async { gate.withPermit { runUpdate(view, userInitiated = true) } }
+                }
+                jobs.forEach { it.await() }
             }
+            for (view in self) runUpdate(view, userInitiated = true)
         }
     }
 
     private suspend fun runUpdate(view: AppStateView, userInitiated: Boolean) {
         val pkg = view.app.packageName
-        _state.value = _state.value.copy(downloads = _state.value.downloads + (pkg to 0f))
+        synchronized(stateLock) {
+            _state.value = _state.value.copy(downloads = _state.value.downloads + (pkg to 0f))
+        }
         val result = updater.updateApp(view, userInitiated) { downloaded, total ->
             if (total > 0) {
                 val f = downloaded.toFloat() / total.toFloat()
-                _state.value = _state.value.copy(downloads = _state.value.downloads + (pkg to f))
+                synchronized(stateLock) {
+                    _state.value = _state.value.copy(downloads = _state.value.downloads + (pkg to f))
+                }
             }
         }
-        _state.value = _state.value.copy(
-            downloads = _state.value.downloads - pkg,
-            lastOutcome = result.message,
-        )
+        synchronized(stateLock) {
+            _state.value = _state.value.copy(
+                downloads = _state.value.downloads - pkg,
+                lastOutcome = result.message,
+            )
+        }
         // Refresh installed state after a short beat for the OS to settle.
         kotlinx.coroutines.delay(1200)
         _state.value.registry?.let { reg ->
-            _state.value = _state.value.copy(views = updater.computeViews(reg))
+            synchronized(stateLock) {
+                _state.value = _state.value.copy(views = updater.computeViews(reg))
+            }
         }
     }
 
