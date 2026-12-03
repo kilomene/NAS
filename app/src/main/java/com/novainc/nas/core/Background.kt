@@ -19,17 +19,26 @@ import java.util.concurrent.TimeUnit
  *  push triggers (the trigger path calls [UpdateCheckWorker] one-off work
  *  via [Background.scheduleImmediateCheck]). */
 class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val store = Store(applicationContext)
+    override suspend fun doWork(): Result =
+        if (CheckEngine.runOnce(applicationContext)) Result.success() else Result.retry()
+}
+
+/** One full update check: fetch the signed registry, compute the
+ *  views, auto install what is allowed, notify about the rest.
+ *  Shared by the WorkManager floor and the guardian service so
+ *  the two paths can never drift. Returns true on success. */
+object CheckEngine {
+    suspend fun runOnce(context: Context): Boolean {
+        val store = Store(context)
         val client = RegistryClient(store)
         return try {
             when (val fetch = client.fetchAndCache()) {
                 is RegistryClient.FetchResult.Failed -> {
                     store.log("check", null, "Background check failed: ${fetch.reason}")
-                    Result.retry()
+                    false
                 }
                 is RegistryClient.FetchResult.Ok -> {
-                    val updater = Updater(applicationContext, store)
+                    val updater = Updater(context, store)
                     val views = updater.computeViews(fetch.registry)
                     var notified = false
                     for (view in views) {
@@ -38,22 +47,22 @@ class UpdateCheckWorker(context: Context, params: WorkerParameters) : CoroutineW
                         if (auto) {
                             val r = updater.updateApp(view, userInitiated = false)
                             if (r.outcome == Updater.FlowOutcome.INSTALLED) {
-                                Notifier.notify(applicationContext, "Updated automatically",
+                                Notifier.notify(context, "Updated automatically",
                                     "${view.app.displayName} updated to ${(view.build ?: view.app.latest).versionName}")
                             }
                         } else if (!notified) {
-                            Notifier.notify(applicationContext, "Update available",
+                            Notifier.notify(context, "Update available",
                                 "${view.app.displayName} ${(view.build ?: view.app.latest).versionName} is ready in NAS")
                             notified = true
                         }
                     }
                     store.log("check", null, "Background check complete: ${views.count { it.updateAvailable }} update(s) pending")
-                    Result.success()
+                    true
                 }
             }
         } catch (e: Exception) {
             store.log("check", null, "Background check error: ${e.message}")
-            Result.retry()
+            false
         }
     }
 }
@@ -73,6 +82,10 @@ object Background {
     }
 
     fun scheduleImmediateCheck(context: Context) {
+        // Any wake path also revives the guardian: a push that lands
+        // while the guardian is dead should bring the resident
+        // checker back, not just run one check.
+        GuardianService.start(context)
         val request = androidx.work.OneTimeWorkRequestBuilder<UpdateCheckWorker>()
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
@@ -88,6 +101,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             Background.schedulePeriodic(context)
             Background.scheduleImmediateCheck(context)
+            GuardianService.start(context)
             Store(context).log("info", null, "Boot completed, update checks re-registered")
         }
     }

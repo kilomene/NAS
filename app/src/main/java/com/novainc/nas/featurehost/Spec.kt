@@ -111,7 +111,7 @@ object SpecGrammar {
         "searchField", "resultsGroup",
         // Settings
         "profileGroup", "appearanceGroup", "switchesGroup", "perAppSwitches",
-        "storeGroup", "aboutGroup",
+        "storeGroup", "aboutGroup", "backgroundGroup",
         // Log and history
         "logList", "historyList",
     )
@@ -375,6 +375,8 @@ object SpecFloor {
         {"bind": "autoUpdateGlobal", "title": "Automatic Updates", "subtitle": "For all NAS-managed apps"},
         {"bind": "wifiOnly", "title": "Wi-Fi Only Downloads", "subtitle": "Protect your data bundle"}
       ]},
+      {"type": "groupLabel", "text": "Background"},
+      {"type": "backgroundGroup"},
       {"type": "perAppSwitches", "label": "Per-app auto-update"},
       {"type": "groupLabel", "text": "Store"},
       {"type": "storeGroup"},

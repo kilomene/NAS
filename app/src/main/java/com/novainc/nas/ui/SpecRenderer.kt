@@ -758,6 +758,54 @@ fun LazyListScope.renderScreenBlocks(block: SpecBlock, ctx: RenderCtx) {
                 }
             }
         }
+        "backgroundGroup" -> item {
+            val settings = ctx.state.settings
+            val appCtx = androidx.compose.ui.platform.LocalContext.current
+            IosGroup {
+                SettingSwitch(
+                    "Keep NAS Running",
+                    "Guardian service checks for updates while the phone sleeps",
+                    settings.guardianEnabled,
+                ) { ctx.vm.setGuardianEnabled(it) }
+                Hairline()
+                InfoRow("Guardian", ctx.vm.guardianStatusText(),
+                    if (ctx.vm.guardianStatusText() == "Running") NasColors.Green else NasColors.Secondary)
+                if (android.os.Build.MANUFACTURER.contains("xiaomi", ignoreCase = true)) {
+                    Hairline()
+                    Text("Autostart and Battery (MIUI)", color = NasColors.Blue, fontSize = 16.sp,
+                        modifier = Modifier.fillMaxWidth().clickable {
+                            val miui = android.content.Intent().setComponent(
+                                android.content.ComponentName(
+                                    "com.miui.securitycenter",
+                                    "com.miui.permcenter.autostart.AutoStartManagementActivity",
+                                )
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try { appCtx.startActivity(miui) } catch (e: Exception) {
+                                try {
+                                    appCtx.startActivity(
+                                        android.content.Intent(
+                                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            android.net.Uri.parse("package:${appCtx.packageName}"),
+                                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                } catch (e2: Exception) { }
+                            }
+                        }.padding(horizontal = 16.dp, vertical = 12.dp))
+                }
+                Hairline()
+                Text("Open App System Page", color = NasColors.Blue, fontSize = 16.sp,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        try {
+                            appCtx.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:${appCtx.packageName}"),
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (e: Exception) { }
+                    }.padding(horizontal = 16.dp, vertical = 12.dp))
+            }
+        }
         "storeGroup" -> item {
             val settings = ctx.state.settings
             IosGroup {

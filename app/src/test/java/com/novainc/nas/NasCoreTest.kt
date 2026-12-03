@@ -327,6 +327,21 @@ class NasCoreTest {
     }
 
     @Test
+    fun guardianPlanRestartsOnlyWhenEnabledAndNotStopped() {
+        assertTrue(com.novainc.nas.core.GuardianPlan.shouldRestart(enabled = true, stopRequested = false))
+        assertTrue(!com.novainc.nas.core.GuardianPlan.shouldRestart(enabled = false, stopRequested = false))
+        assertTrue(!com.novainc.nas.core.GuardianPlan.shouldRestart(enabled = true, stopRequested = true))
+        assertTrue(com.novainc.nas.core.GuardianPlan.shouldRun(enabled = true))
+        assertTrue(!com.novainc.nas.core.GuardianPlan.shouldRun(enabled = false))
+    }
+
+    @Test
+    fun defaultSpecSettingsCarriesBackgroundGroup() {
+        val spec = SpecFloor.defaultSpec()
+        assertTrue(spec.screen("settings").any { it.type == "backgroundGroup" })
+    }
+
+    @Test
     fun specV2ParsesTabsAndScreens() {
         val doc = """{"specVersion": 9, "tabs": [{"id": "today", "label": "Home", "icon": "today", "screen": "today"}], "screens": {"today": [{"type": "largeTitle", "title": "Home"}]}}"""
         val spec = SpecFloor.parseUnchecked(doc)

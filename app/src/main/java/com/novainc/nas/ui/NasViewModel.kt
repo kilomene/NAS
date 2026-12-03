@@ -306,6 +306,23 @@ class NasViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(settings = store.loadSettings())
     }
 
+    fun setGuardianEnabled(on: Boolean) {
+        val s = store.loadSettings(); s.guardianEnabled = on; store.saveSettings(s)
+        val ctx = getApplication<Application>()
+        if (on) com.novainc.nas.core.GuardianService.start(ctx)
+        else com.novainc.nas.core.GuardianService.stop(ctx)
+        _state.value = _state.value.copy(settings = store.loadSettings())
+    }
+
+    fun guardianStatusText(): String {
+        val s = store.loadSettings()
+        return when {
+            !s.guardianEnabled -> "Off"
+            com.novainc.nas.core.GuardianService.running -> "Running"
+            else -> "Starting"
+        }
+    }
+
     fun setTrack(packageName: String, track: String) {
         val s = store.loadSettings(); s.perAppTrack[packageName] = track; store.saveSettings(s)
         refreshViews()

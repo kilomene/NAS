@@ -27,6 +27,7 @@ class Store(context: Context) {
         var theme: String = "system",           // light | dark | system
         var autoUpdateGlobal: Boolean = true,
         var wifiOnly: Boolean = true,
+        var guardianEnabled: Boolean = true,
         var perAppAutoUpdate: MutableMap<String, Boolean> = mutableMapOf(),
         var perAppTrack: MutableMap<String, String> = mutableMapOf(),
         var lastRegistryVersion: Long = 0,

@@ -32,6 +32,15 @@
         </activity>
 
         <service
+            android:name=".core.GuardianService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <receiver
+            android:name=".core.GuardianRestartReceiver"
+            android:exported="false" />
+
+        <service
             android:name=".core.NasMessagingService"
             android:exported="false">
             <intent-filter>

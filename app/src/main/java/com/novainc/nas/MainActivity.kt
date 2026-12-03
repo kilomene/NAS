@@ -47,6 +47,9 @@ class MainActivity : ComponentActivity() {
         store.provisionBakedIdentity()
         // Realtime publish pushes: subscribe to the updates topic.
         com.novainc.nas.core.NasMessagingService.subscribeToUpdateTopic()
+        // The guardian keeps NAS resident so checks survive the
+        // phone sleeping; opening NAS (re)starts it.
+        com.novainc.nas.core.GuardianService.start(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
