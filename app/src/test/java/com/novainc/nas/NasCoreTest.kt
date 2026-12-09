@@ -412,4 +412,82 @@ class NasCoreTest {
             assertTrue(true)
         }
     }
+
+    // ---------------- age streaming decryption (NAS 2.5) ----------------
+    // Builds a real age v1 file in the test (X25519 stanza, wrapped
+    // file key, chunked payload over four chunks) and proves the
+    // streaming path and the in memory path both recover the bytes.
+    // The streaming path exists because the in memory one died with
+    // an OutOfMemoryError on a 187 MB build in the field.
+    @Test
+    fun ageStreamingDecryptRoundTripsAcrossChunks() {
+        val identity = resource("test-age-identity.txt")
+        val scalarHex = resource("test-age-scalar.hex")
+        val scalar = ByteArray(scalarHex.length / 2) {
+            scalarHex.substring(it * 2, it * 2 + 2).toInt(16).toByte()
+        }
+        val recipientPub = org.bouncycastle.crypto.params.X25519PrivateKeyParameters(scalar, 0)
+            .generatePublicKey().encoded
+        val ephScalar = ByteArray(32) { (it + 41).toByte() }
+        val ephPriv = org.bouncycastle.crypto.params.X25519PrivateKeyParameters(ephScalar, 0)
+        val ephShare = ephPriv.generatePublicKey().encoded
+        val agreement = org.bouncycastle.crypto.agreement.X25519Agreement()
+        agreement.init(ephPriv)
+        val shared = ByteArray(agreement.agreementSize)
+        agreement.calculateAgreement(
+            org.bouncycastle.crypto.params.X25519PublicKeyParameters(recipientPub, 0), shared, 0)
+        fun hkdf(ikm: ByteArray, salt: ByteArray, info: String): ByteArray {
+            val gen = org.bouncycastle.crypto.generators.HKDFBytesGenerator(
+                org.bouncycastle.crypto.digests.SHA256Digest())
+            gen.init(org.bouncycastle.crypto.params.HKDFParameters(
+                ikm, salt, info.toByteArray(Charsets.US_ASCII)))
+            val out = ByteArray(32)
+            gen.generateBytes(out, 0, 32)
+            return out
+        }
+        fun chacha(key: ByteArray, nonce: ByteArray, data: ByteArray, encrypt: Boolean): ByteArray {
+            val cipher = org.bouncycastle.crypto.modes.ChaCha20Poly1305()
+            cipher.init(encrypt, org.bouncycastle.crypto.params.AEADParameters(
+                org.bouncycastle.crypto.params.KeyParameter(key), 128, nonce))
+            val out = ByteArray(cipher.getOutputSize(data.size))
+            var len = cipher.processBytes(data, 0, data.size, out, 0)
+            len += cipher.doFinal(out, len)
+            return out.copyOf(len)
+        }
+        fun b64(data: ByteArray): String =
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(data)
+        val fileKey = ByteArray(16) { (it * 7 + 3).toByte() }
+        val wrapKey = hkdf(shared, ephShare + recipientPub, "age-encryption.org/v1/X25519")
+        val wrapped = chacha(wrapKey, ByteArray(12), fileKey, true)
+        val header = "age-encryption.org/v1\n-> X25519 ${b64(ephShare)}\n${b64(wrapped)}\n--- ${b64(ByteArray(22))}\n"
+        val payloadKey = hkdf(fileKey, ByteArray(0), "payload")
+        val plain = ByteArray(200_000) { (it % 251).toByte() }
+        val payloadOut = java.io.ByteArrayOutputStream()
+        var offset = 0
+        var counter = 0L
+        while (offset < plain.size) {
+            val remaining = plain.size - offset
+            val isLast = remaining <= 64 * 1024
+            val take = if (isLast) remaining else 64 * 1024
+            val nonce = ByteArray(12)
+            for (j in 0..7) nonce[10 - j] = (counter ushr (8 * j)).toByte()
+            nonce[11] = if (isLast) 1 else 0
+            payloadOut.write(chacha(payloadKey, nonce, plain.copyOfRange(offset, offset + take), true))
+            offset += take
+            counter++
+            if (isLast) break
+        }
+        val encryptedBytes = header.toByteArray(Charsets.US_ASCII) + payloadOut.toByteArray()
+        assertTrue(plain.contentEquals(AgeDecrypt.decrypt(encryptedBytes, identity)))
+        val inFile = java.io.File.createTempFile("age-in", ".age")
+        val outFile = java.io.File.createTempFile("age-out", ".bin")
+        try {
+            inFile.writeBytes(encryptedBytes)
+            AgeDecrypt.decryptToFile(inFile, identity, outFile)
+            assertTrue(plain.contentEquals(outFile.readBytes()))
+        } finally {
+            inFile.delete()
+            outFile.delete()
+        }
+    }
 }

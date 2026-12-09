@@ -33,11 +33,19 @@ object AgeDecrypt {
         val headerEnd = text.indexOf("\n--- ")
         if (headerEnd < 0) throw AgeException("age header not found")
         val header = text.substring(0, headerEnd)
+        val fk = fileKeyFromHeader(header, secretScalar)
+        // Payload begins right after the "--- <mac>\n" line
+        val payloadStart = text.indexOf("\n", headerEnd + 1) + 1
+        if (payloadStart <= 0) throw AgeException("payload not found")
+        val payload = encrypted.copyOfRange(payloadStart, encrypted.size)
+        val payloadKey = hkdfSha256(fk, ByteArray(0), "payload")
+        return decryptChunked(payloadKey, payload)
+    }
+
+    private fun fileKeyFromHeader(header: String, secretScalar: ByteArray): ByteArray {
         val lines = header.split("\n")
         if (lines.firstOrNull() != "age-encryption.org/v1") throw AgeException("not an age v1 file")
-        // Find the X25519 stanza
         var i = 1
-        var fileKey: ByteArray? = null
         while (i < lines.size) {
             val line = lines[i]
             if (line.startsWith("-> X25519 ")) {
@@ -49,18 +57,91 @@ object AgeDecrypt {
                 val salt = ephShare + x25519Public(secretScalar)
                 val shared = x25519(secretScalar, ephShare)
                 val wrapKey = hkdfSha256(shared, salt, "age-encryption.org/v1/X25519")
-                fileKey = chachaDecrypt(wrapKey, ByteArray(12), wrapped)
-                break
+                return chachaDecrypt(wrapKey, ByteArray(12), wrapped)
             }
             i++
         }
-        val fk = fileKey ?: throw AgeException("no X25519 stanza for this identity")
-        // Payload begins right after the "--- <mac>\n" line
-        val payloadStart = text.indexOf("\n", headerEnd + 1) + 1
-        if (payloadStart <= 0) throw AgeException("payload not found")
-        val payload = encrypted.copyOfRange(payloadStart, encrypted.size)
-        val payloadKey = hkdfSha256(fk, ByteArray(0), "payload")
-        return decryptChunked(payloadKey, payload)
+        throw AgeException("no X25519 stanza for this identity")
+    }
+
+    private fun chunkNonce(counter: Long, isLast: Boolean): ByteArray {
+        val nonce = ByteArray(12)
+        // 11-byte big-endian counter + last-chunk flag byte
+        for (j in 0..7) nonce[10 - j] = (counter ushr (8 * j)).toByte()
+        nonce[11] = if (isLast) 1 else 0
+        return nonce
+    }
+
+    /**
+     * Streaming decryption, the path the update flow uses (NAS 2.5).
+     * The artefact is read from [input] and the plaintext written to
+     * [output] one 64 KiB chunk at a time, so a build of any size
+     * decrypts inside a small fixed memory footprint. The in memory
+     * [decrypt] above stays for tests and small payloads only: it
+     * converts the whole file to a string and holds several full
+     * copies at once, which is exactly what killed NAS on the
+     * owner's phone with an OutOfMemoryError when a 187 MB AGT
+     * build went through it (field report 2026-12-09).
+     */
+    fun decryptToFile(input: java.io.File, identityBech32: String, output: java.io.File) {
+        val secretScalar = decodeIdentity(identityBech32.trim())
+        java.io.BufferedInputStream(java.io.FileInputStream(input)).use { stream ->
+            val headerBytes = readHeaderBytes(stream)
+            val headerText = headerBytes.toString(Charsets.US_ASCII)
+            val macLineEnd = headerText.indexOf("\n--- ")
+            if (macLineEnd < 0) throw AgeException("age header not found")
+            val fk = fileKeyFromHeader(headerText.substring(0, macLineEnd), secretScalar)
+            val payloadKey = hkdfSha256(fk, ByteArray(0), "payload")
+            var remaining = input.length() - headerBytes.size
+            if (remaining < 0) throw AgeException("age payload not found")
+            val chunkSize = 64 * 1024
+            val tagSize = 16
+            var counter = 0L
+            java.io.BufferedOutputStream(java.io.FileOutputStream(output)).use { out ->
+                val buf = ByteArray(chunkSize + tagSize)
+                while (remaining > 0) {
+                    val isLast = remaining <= chunkSize + tagSize
+                    val take = if (isLast) remaining.toInt() else chunkSize + tagSize
+                    var read = 0
+                    while (read < take) {
+                        val n = stream.read(buf, read, take - read)
+                        if (n < 0) throw AgeException("age payload truncated")
+                        read += n
+                    }
+                    out.write(chachaDecrypt(payloadKey, chunkNonce(counter, isLast), buf.copyOf(take)))
+                    remaining -= take
+                    counter++
+                }
+                out.flush()
+            }
+        }
+    }
+
+    /** Reads only the header: every byte up to and including the
+     *  newline that ends the "--- <mac>" line. The stream is left
+     *  positioned at the first payload byte. Headers are tiny; the
+     *  cap exists so a corrupt file cannot grow this without bound. */
+    private fun readHeaderBytes(stream: java.io.InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        var markerSeen = false
+        while (true) {
+            val b = stream.read()
+            if (b < 0) throw AgeException("age header not found")
+            out.write(b)
+            if (out.size() > 64 * 1024) throw AgeException("age header too large")
+            val bytes = out.toByteArray()
+            if (!markerSeen) {
+                if (bytes.size >= 5 &&
+                    bytes[bytes.size - 5] == '\n'.code.toByte() &&
+                    bytes[bytes.size - 4] == '-'.code.toByte() &&
+                    bytes[bytes.size - 3] == '-'.code.toByte() &&
+                    bytes[bytes.size - 2] == '-'.code.toByte() &&
+                    bytes[bytes.size - 1] == ' '.code.toByte()
+                ) markerSeen = true
+            } else if (b == '\n'.code) {
+                return bytes
+            }
+        }
     }
 
     private fun decryptChunked(key: ByteArray, payload: ByteArray): ByteArray {
@@ -74,11 +155,7 @@ object AgeDecrypt {
             val isLast = remaining <= chunkSize + tagSize
             val take = if (isLast) remaining else chunkSize + tagSize
             val chunk = payload.copyOfRange(offset, offset + take)
-            val nonce = ByteArray(12)
-            // 11-byte big-endian counter + last-chunk flag byte
-            for (j in 0..7) nonce[10 - j] = (counter ushr (8 * j)).toByte()
-            nonce[11] = if (isLast) 1 else 0
-            out.write(chachaDecrypt(key, nonce, chunk))
+            out.write(chachaDecrypt(key, chunkNonce(counter, isLast), chunk))
             offset += take
             counter++
             if (isLast) break

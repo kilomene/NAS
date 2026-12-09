@@ -142,12 +142,16 @@ class Updater(private val context: Context, private val store: Store) {
                 return FlowResult(FlowOutcome.FAILED, "Decryption key not set up on this device")
             }
             apkFile = try {
-                val plain = AgeDecrypt.decrypt(artifact.readBytes(), identity)
+                // Streamed to disk (NAS 2.5): builds run to hundreds
+                // of megabytes and the heap does not. Throwable is
+                // caught, not just Exception, so even an
+                // OutOfMemoryError anywhere in here fails the flow
+                // cleanly instead of killing the store.
                 val out = File(dlDir, "$pkg-${latest.versionCode}-${latest.buildType}.apk")
-                out.writeBytes(plain)
+                AgeDecrypt.decryptToFile(artifact, identity, out)
                 artifact.delete()
                 out
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 artifact.delete()
                 DownloadNotifier.failed(context, pkg, app.displayName, "Could not decrypt this build")
                 store.log("verify", pkg, "Decryption failed: ${e.message}")
