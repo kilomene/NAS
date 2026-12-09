@@ -455,12 +455,17 @@ class NasCoreTest {
             return out.copyOf(len)
         }
         fun b64(data: ByteArray): String =
-            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(data)
+            java.util.Base64.getEncoder().withoutPadding().encodeToString(data)
         val fileKey = ByteArray(16) { (it * 7 + 3).toByte() }
         val wrapKey = hkdf(shared, ephShare + recipientPub, "age-encryption.org/v1/X25519")
         val wrapped = chacha(wrapKey, ByteArray(12), fileKey, true)
         val header = "age-encryption.org/v1\n-> X25519 ${b64(ephShare)}\n${b64(wrapped)}\n--- ${b64(ByteArray(22))}\n"
-        val payloadKey = hkdf(fileKey, ByteArray(0), "payload")
+        // The real format: a 16 byte salt opens the payload and the
+        // payload key is HKDF bound to it. The first version of this
+        // test omitted the salt, mirroring the bug it should have
+        // caught, which is why CI was green while the field failed.
+        val salt = ByteArray(16) { (it * 13 + 7).toByte() }
+        val payloadKey = hkdf(fileKey, salt, "payload")
         val plain = ByteArray(200_000) { (it % 251).toByte() }
         val payloadOut = java.io.ByteArrayOutputStream()
         var offset = 0
@@ -477,7 +482,7 @@ class NasCoreTest {
             counter++
             if (isLast) break
         }
-        val encryptedBytes = header.toByteArray(Charsets.US_ASCII) + payloadOut.toByteArray()
+        val encryptedBytes = header.toByteArray(Charsets.US_ASCII) + salt + payloadOut.toByteArray()
         assertTrue(plain.contentEquals(AgeDecrypt.decrypt(encryptedBytes, identity)))
         val inFile = java.io.File.createTempFile("age-in", ".age")
         val outFile = java.io.File.createTempFile("age-out", ".bin")
@@ -485,6 +490,33 @@ class NasCoreTest {
             inFile.writeBytes(encryptedBytes)
             AgeDecrypt.decryptToFile(inFile, identity, outFile)
             assertTrue(plain.contentEquals(outFile.readBytes()))
+        } finally {
+            inFile.delete()
+            outFile.delete()
+        }
+    }
+
+    // The ground truth test: test-age-file.age.b64 holds a file
+    // produced by the reference age CLI itself, encrypting 70,000
+    // pattern bytes to the fixture identity (base64 wrapped only
+    // because the file is binary). If the implementation ever
+    // drifts from the real format again, this test fails where the
+    // synthetic round trip above cannot see it. (Added NAS 2.6
+    // after the field failure of 2026-12-09: the payload salt
+    // binding was missing and no real age file had ever decrypted.)
+    @Test
+    fun ageDecryptsReferenceCliFixture() {
+        val identity = resource("test-age-identity.txt")
+        val b64Text = resource("test-age-file.age.b64").replace("\n", "").replace("\r", "")
+        val encrypted = java.util.Base64.getDecoder().decode(b64Text)
+        val expected = ByteArray(70_000) { (it % 251).toByte() }
+        assertTrue(expected.contentEquals(AgeDecrypt.decrypt(encrypted, identity)))
+        val inFile = java.io.File.createTempFile("age-cli-in", ".age")
+        val outFile = java.io.File.createTempFile("age-cli-out", ".bin")
+        try {
+            inFile.writeBytes(encrypted)
+            AgeDecrypt.decryptToFile(inFile, identity, outFile)
+            assertTrue(expected.contentEquals(outFile.readBytes()))
         } finally {
             inFile.delete()
             outFile.delete()

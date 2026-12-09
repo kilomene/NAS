@@ -19,7 +19,8 @@ import java.util.Base64
  *    --- <MAC>            (header MAC is verified implicitly: the payload
  *                          key derivation binds the file key; stanza wrap
  *                          uses ChaCha20-Poly1305 whose tag must verify)
- *    <payload: ChaCha20-Poly1305 in 64 KiB chunks>
+ *    <16 byte payload salt, then the payload: ChaCha20-Poly1305 in
+ *     64 KiB chunks, keyed by HKDF(file key, salt, "payload")>
  *  Bech32 decoding of AGE-SECRET-KEY-1... identities is implemented here
  *  (no external bech32 dependency). Any failure throws, callers treat a
  *  decryption failure as a hard stop, never a fallback. */
@@ -34,12 +35,16 @@ object AgeDecrypt {
         if (headerEnd < 0) throw AgeException("age header not found")
         val header = text.substring(0, headerEnd)
         val fk = fileKeyFromHeader(header, secretScalar)
-        // Payload begins right after the "--- <mac>\n" line
+        // Payload begins right after the "--- <mac>\n" line with a
+        // 16 byte salt; the payload key is HKDF bound to that salt.
+        // (This binding was missing until NAS 2.6, which is why no
+        // real age file ever decrypted: field proof 2026-12-09.)
         val payloadStart = text.indexOf("\n", headerEnd + 1) + 1
         if (payloadStart <= 0) throw AgeException("payload not found")
         val payload = encrypted.copyOfRange(payloadStart, encrypted.size)
-        val payloadKey = hkdfSha256(fk, ByteArray(0), "payload")
-        return decryptChunked(payloadKey, payload)
+        if (payload.size < 16) throw AgeException("payload too short")
+        val payloadKey = hkdfSha256(fk, payload.copyOfRange(0, 16), "payload")
+        return decryptChunked(payloadKey, payload.copyOfRange(16, payload.size))
     }
 
     private fun fileKeyFromHeader(header: String, secretScalar: ByteArray): ByteArray {
@@ -91,8 +96,17 @@ object AgeDecrypt {
             val macLineEnd = headerText.indexOf("\n--- ")
             if (macLineEnd < 0) throw AgeException("age header not found")
             val fk = fileKeyFromHeader(headerText.substring(0, macLineEnd), secretScalar)
-            val payloadKey = hkdfSha256(fk, ByteArray(0), "payload")
-            var remaining = input.length() - headerBytes.size
+            // The payload opens with a 16 byte salt and the payload
+            // key is HKDF bound to it (see decrypt above).
+            val salt = ByteArray(16)
+            var got = 0
+            while (got < 16) {
+                val n = stream.read(salt, got, 16 - got)
+                if (n < 0) throw AgeException("age payload too short")
+                got += n
+            }
+            val payloadKey = hkdfSha256(fk, salt, "payload")
+            var remaining = input.length() - headerBytes.size - 16
             if (remaining < 0) throw AgeException("age payload not found")
             val chunkSize = 64 * 1024
             val tagSize = 16
@@ -194,8 +208,15 @@ object AgeDecrypt {
     }
 
     private fun b64decode(s: String): ByteArray {
-        val padded = s + "=".repeat((4 - s.length % 4) % 4)
-        return Base64.getUrlDecoder().decode(padded)
+        // age encodes stanza material with the standard base64
+        // alphabet and no padding (RFC 4648 section 4). The URL safe
+        // characters are normalised as well so files written by any
+        // age tool decode; a standard file never contains them.
+        // (Until NAS 2.6 this used the URL decoder outright, which
+        // throws on the + and / characters real files carry.)
+        val normalized = s.replace('-', '+').replace('_', '/')
+        val padded = normalized + "=".repeat((4 - normalized.length % 4) % 4)
+        return Base64.getDecoder().decode(padded)
     }
 
     // --- Bech32 (BIP-173) decoding for AGE-SECRET-KEY-1... ---
