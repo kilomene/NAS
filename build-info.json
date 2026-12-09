@@ -1,11 +1,1 @@
-{
- "app": "NAS",
- "packageName": "com.novainc.nas",
- "versionCode": 10,
- "versionName": "2.3",
- "buildType": "debug",
- "sha256": "d3f021ca16d7878ad0cb768f5f2e5824cabee32f0cfa7cfa097215462b42bc7c",
- "sizeBytes": 14678844,
- "sourceCommit": "16c13c359a66d2bbab50df9c2c00f089f0194f61",
- "sourceRepo": "kilomene/NAS"
-}
+{"app":"NAS","buildType":"debug","builtAt":"2026-12-09T08:17:25Z","packageName":"com.novainc.nas","sha256":"372d10b66c117bbb4703b206bb1d640fed325a1e0aab424b5dd78330ca4b631d","signerCertSha256":"0ccb88b58f479af3aff46b7b51a20c6dc54b933fab9feb7008b23df5c9196eae","sizeBytes":14678844,"sourceCommit":"9229144b1aa0ce94a84352300187c1562c6f30f1","sourceRepo":"kilomene/NAS","versionCode":12,"versionName":"2.5"}
